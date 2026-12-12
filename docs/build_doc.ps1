@@ -234,10 +234,13 @@ Add-Bullet "3.2 init / add / commit: " "Initializes .mygit/, stages files/direct
 Add-Bullet "3.3 status / log / checkout: " "3-way state comparison (HEAD tree vs. staging index vs. working directory), BFS commit history traversal, and full working-directory restoration (supporting both branch switching and detached HEAD)."
 Add-Bullet "3.4 CLI Router (src/cli/main.cpp): " "Wired all 6 MVP commands with clean output formatting and verified end-to-end (init -> add -> commit -> modify -> status -> log -> checkout v1 -> checkout main)."
 
-Add-H2 "Phase 4: Branching, 3-Way Merge (LCA) & Diff (LCS) [NEXT]"
-Add-Paragraph "Showcases graph algorithms and Dynamic Programming: branch creation/switching, Lowest Common Ancestor (LCA) on the Commit DAG for fast-forward and 3-way merges (with conflict markers), and line-by-line Longest Common Subsequence (LCS) diff."
+Add-H2 "Phase 4: Branching, 3-Way Merge (LCA) & Diff (LCS) [COMPLETED]"
+Add-Paragraph "Showcases graph algorithms and Dynamic Programming: branch management, Lowest Common Ancestor (LCA) on the Commit DAG for fast-forward and 3-way merges (with conflict markers), and line-by-line Longest Common Subsequence (LCS) diff."
+Add-Bullet "4.1 DP LCS Diff Engine (Diff.hpp / Diff.cpp): " "Builds an O(m*n) suffix Dynamic Programming table and reconstructs exact Equal, Added (+), and Removed (-) lines with 1-based line numbers."
+Add-Bullet "4.2 Branch & 3-Way Merge (Repository.hpp / Repository.cpp): " "Supports branch creation/listing, already-up-to-date and fast-forward detection via isAncestor(), and full 3-way merge using base (LCA), ours (HEAD), and theirs (<branch>) with automatic conflict markers and 2-parent merge commits."
+Add-Bullet "4.3 CLI & Verification (src/cli/main.cpp): " "Wired branch, merge, and diff (both working-tree and commit-to-commit) and verified clean 3-way merge, conflict 3-way merge, and LCS diff end-to-end."
 
-Add-H2 "Phase 5: Raylib Visual GUI (minigit_gui.exe) [PLANNED]"
+Add-H2 "Phase 5: Raylib Visual GUI (minigit_gui.exe) [NEXT]"
 Add-Paragraph "Builds a dark-themed interactive desktop Git client featuring a pan/zoom Commit DAG visualizer, one-click Staging & Commit sidebar, Branch/Merge controls (highlighting the LCA node), an LCS Diff viewer, and an expandable Merkle Tree hash inspector."
 
 Add-H2 "Phase 6: Testing, Polish & Course Demo Prep [PLANNED]"
@@ -263,6 +266,10 @@ Add-H2 "Phase 3 Implementation Details"
 Add-Bullet "Repository (include/core/Repository.hpp, src/core/Repository.cpp): " "Acts as the single entry point for all VCS operations. status() compares 3 HashTables (HEAD Merkle Tree, Index, and Working Tree) in O(N) time. commit() checks headCommit.treeHash == newTreeRoot->hash in O(1) to block empty duplicate commits."
 Add-Bullet "checkout() Safety: " "When switching to another commit or branch, MiniGit only removes previously tracked files that do not exist in the target snapshot, restores target blobs from ObjectStore, syncs .mygit/index, and updates HEAD (either symbolic branch ref or detached commit hash)."
 Add-Bullet "CLI Frontend (src/cli/main.cpp): " "Parses command-line arguments and delegates all work to Repository, printing clean Git-style status and log output."
+
+Add-H2 "Phase 4 Implementation Details"
+Add-Bullet "Diff (include/core/Diff.hpp, src/core/Diff.cpp): " "Splits old and new files into lines, fills dp[i][j] bottom-up in O(m*n), and walks forward to emit FileDiff lines. diffCommits() skips identical files in O(1) by comparing blob hashes first."
+Add-Bullet "3-Way Merge Algorithm (Repository::merge): " "Uses CommitDAG::findLCA(ours, theirs) to locate the common ancestor snapshot, then compares (base, ours, theirs) for every file path: if only one side changed, takes that side; if both changed differently, inserts <<<<<<< / ======= / >>>>>>> conflict markers and records a 2-parent merge commit."
 
 # --- Section 4: Questions, Answers & Best Practices ---
 Add-H1 "4. Questions, Answers & Design Decisions Log"
@@ -299,6 +306,12 @@ Add-Callout "Why HashTable.hpp has no HashTable.cpp:" "HashTable<K, V> is a C++ 
 
 Add-H2 "Q9: How does 'minigit status' know if a file is Staged, Modified, or Untracked?"
 Add-Paragraph "MiniGit compares three HashTables (each mapping filepath -> blobHash): (1) HEAD commit's flattened Merkle Tree, (2) the Staging Index (.mygit/index), and (3) the current Working Directory on disk. Index vs HEAD tells us what is Staged (new/modified/deleted). Working Directory vs Index tells us what is Modified/Deleted not staged, or Untracked (on disk but not in Index)."
+
+Add-H2 "Q10: How does 3-Way Merge decide which version of a file to keep?"
+Add-Paragraph "Comparing only 'ours' and 'theirs' is not enough because you cannot tell which branch actually changed a file. By also loading 'base' (the Lowest Common Ancestor from CommitDAG::findLCA), we get 4 simple rules: (1) ours == theirs -> keep it; (2) ours == base -> theirs changed it, so take theirs; (3) theirs == base -> ours changed it, so take ours; (4) all three differ -> real conflict, so write conflict markers for the user to resolve."
+
+Add-H2 "Q11: Why use Dynamic Programming (LCS) for 'minigit diff'?"
+Add-Paragraph "A naive line-by-line index comparison breaks as soon as you insert 1 line at the top of a file (every remaining line shifts and looks modified). Longest Common Subsequence (LCS) uses a 2D DP table dp[i][j] to find the maximum number of matching lines in order, so only the truly added (+) and removed (-) lines are highlighted."
 
 # --- Section 5: Complexity Summary ---
 Add-H1 "5. Data Structures & Complexity Summary"
