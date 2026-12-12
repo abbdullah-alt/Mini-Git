@@ -218,15 +218,16 @@ Add-Bullet "1.3 SHA-256 Hashing (Hash.hpp / Hash.cpp): " "Zero-dependency SHA-25
 Add-Bullet "1.4 Filesystem Utilities (FsUtils.hpp / FsUtils.cpp): " "C++17 <filesystem> wrappers for binary-safe read/write, directory creation, path normalization, and sorted recursive file scanning."
 Add-Bullet "1.5 Verification: " "Verified zero-warning compilation of both minigit.exe and minigit_gui.exe, plus tested minigit.exe hash PHASES.md."
 
-Add-H2 "Phase 2: Core Data Structures & Persistence Layer [NEXT]"
+Add-H2 "Phase 2: Core Data Structures & Persistence Layer [COMPLETED]"
 Add-Paragraph "Builds the core Data Structures that power MiniGit and connects them to the .mygit/ storage layout."
-Add-Bullet "2.1 Custom Hash Table (HashTable.hpp): " "Generic HashTable<K, V> using separate chaining, load-factor tracking, and automatic rehashing."
-Add-Bullet "2.2 Staging Area (Index.hpp / Index.cpp): " "Maps relative filepath -> blobHash using our custom HashTable, persisted to .mygit/index."
-Add-Bullet "2.3 Object Store (ObjectStore.hpp / ObjectStore.cpp): " "Content-addressable storage for blobs, trees, and commits under .mygit/objects/<hash>."
-Add-Bullet "2.4 N-ary / Merkle Tree (MerkleTree.hpp / MerkleTree.cpp): " "Directory snapshots where leaf nodes are files, internal nodes are folders, and hashes propagate bottom-up for instant deduplication and comparison."
-Add-Bullet "2.5 Commit DAG (CommitDAG.hpp / CommitDAG.cpp): " "Directed Acyclic Graph of Commit nodes supporting branch refs, HEAD resolution, and BFS/DFS traversals."
+Add-Bullet "2.1 Custom Hash Table (HashTable.hpp): " "Generic HashTable<K, V> using separate chaining (singly linked-list buckets), 64-bit FNV-1a string hashing, Rule-of-Five memory management, and automatic dynamic rehashing when load factor > 0.75."
+Add-Bullet "2.2 Staging Area (Index.hpp / Index.cpp): " "Maps normalized relative filepath -> blobHash using our custom HashTable, persisted to .mygit/index in sorted plain text."
+Add-Bullet "2.3 Object Store (ObjectStore.hpp / ObjectStore.cpp): " "Content-addressable storage for blobs, trees, and commits under .mygit/objects/<hash> with automatic deduplication and abbreviated hash prefix resolution."
+Add-Bullet "2.4 N-ary / Merkle Tree (MerkleTree.hpp / MerkleTree.cpp): " "Directory snapshots where leaf nodes are files, internal nodes are folders, and hashes propagate bottom-up for instant deduplication and O(1) subtree equality checks."
+Add-Bullet "2.5 Commit DAG (CommitDAG.hpp / CommitDAG.cpp): " "Directed Acyclic Graph of Commit nodes supporting branch refs, HEAD resolution, BFS history traversal, ancestry checks, and Lowest Common Ancestor (LCA) for 3-way merges."
+Add-Bullet "2.6 Verification (tests/test_phase2.cpp): " "All 4 Phase 2 Data Structure unit tests compiled with zero warnings and passed."
 
-Add-H2 "Phase 3: MVP Version Control Commands & CLI [PLANNED]"
+Add-H2 "Phase 3: MVP Version Control Commands & CLI [NEXT]"
 Add-Paragraph "Implements the full basic Git workflow from the terminal: init, add, commit, status, log, and checkout."
 
 Add-H2 "Phase 4: Branching, 3-Way Merge (LCA) & Diff (LCS) [PLANNED]"
@@ -245,7 +246,14 @@ Add-H2 "Phase 1 Implementation Details"
 Add-Bullet "Makefile: " "Compiles src/core/*.cpp together with src/cli/main.cpp for minigit.exe, or with src/gui/main.cpp and Raylib libraries (-lraylib -lopengl32 -lgdi32 -lwinmm) for minigit_gui.exe."
 Add-Bullet "Hash.hpp / Hash.cpp: " "Implements SHA-256 (64-character hex digest). hashObject(type, content) prepends '<type> <size>\0' before hashing so a blob, tree, and commit with identical text can never produce the same hash."
 Add-Bullet "FsUtils.hpp / FsUtils.cpp: " "Normalizes Windows backslashes (\) to forward slashes (/) so repository paths stay portable. listWorkingFiles() skips .mygit/ and .git/ and sorts paths alphabetically so Merkle Trees always compute deterministic hashes."
-Add-Bullet "Local Git History: " "6 clean atomic local commits created (b1c3934 through 0d5d336), kept local without pushing to GitHub."
+Add-Bullet "Local Git History: " "6 clean atomic local commits created for Phase 1 (b1c3934 through 0d5d336), kept local without pushing to GitHub."
+
+Add-H2 "Phase 2 Implementation Details"
+Add-Bullet "HashTable<K, V> (include/ds/HashTable.hpp): " "Built completely from scratch without std::unordered_map. Each bucket holds a linked list of Node{key, value, next}. When count / capacity exceeds 0.75, rehash() doubles the bucket array and redistributes nodes in O(N) so average lookups stay O(1)."
+Add-Bullet "Index (include/core/Index.hpp, src/core/Index.cpp): " "Wraps HashTable<string, string> to track staged files and persists them as sorted '<hash> <path>' lines in .mygit/index."
+Add-Bullet "ObjectStore (include/core/ObjectStore.hpp, src/core/ObjectStore.cpp): " "Writes plain-text envelopes ('type <t>\nsize <n>\n\n<content>') to .mygit/objects/<hash>. Skips writing if the hash file already exists (deduplication) and supports short-hash prefix lookup (e.g., 8-char hash)."
+Add-Bullet "MerkleTree (include/ds/MerkleTree.hpp, src/core/MerkleTree.cpp): " "Builds an N-ary tree from staged paths, sorts every folder's children alphabetically, and hashes bottom-up. Two snapshots with identical files always produce the exact same root hash regardless of staging order."
+Add-Bullet "CommitDAG (include/ds/CommitDAG.hpp, src/core/CommitDAG.cpp): " "Caches commits in our custom HashTable, manages HEAD and .mygit/refs/heads/<branch>, and implements BFS history traversal, isAncestor(), and findLCA() (intersecting BFS distance maps from both branch tips)."
 
 # --- Section 4: Questions, Answers & Best Practices ---
 Add-H1 "4. Questions, Answers & Design Decisions Log"
@@ -266,6 +274,15 @@ Add-Paragraph "For a medium-sized course project like MiniGit, compiling .cpp fi
 
 Add-H2 "Q4: Why does Git/MiniGit use SHA-256 content hashing with typed headers?"
 Add-Paragraph "Content-addressable hashing means an object's ID is derived from its exact bytes. Identical files automatically share the same hash (deduplication), and even a 1-character change produces a completely different hash. Prefixing with '<type> <size>\0' guarantees a file blob, directory tree, and commit never collide."
+
+Add-H2 "Q5: Why use Separate Chaining + Dynamic Rehashing in our custom HashTable?"
+Add-Paragraph "When two different file paths hash to the same bucket index (a collision), Separate Chaining links them in a short singly linked list inside that bucket. If the table gets too full (load factor > 0.75), chains would get long and degrade toward O(N). Doubling the bucket array (rehashing) keeps chains ~1 node long, guaranteeing O(1) average lookup and insert."
+
+Add-H2 "Q6: How does a Merkle Tree speed up status, diff, and storage?"
+Add-Paragraph "Because every directory node's hash is computed from its children's hashes, two commits that did not touch a subdirectory (for example, 'docs/') share the exact same subtree hash. MiniGit can compare entire folders in O(1) just by comparing their hashes and never stores duplicate copies of unchanged directories."
+
+Add-H2 "Q7: How does Lowest Common Ancestor (LCA) work on a Commit DAG?"
+Add-Paragraph "Unlike a simple binary tree, a Commit DAG can have merge commits with 2 parents. To find the LCA of branches A and B, we run BFS backwards from A to record every ancestor's hop distance, run BFS backwards from B to do the same, and pick the common ancestor with the smallest combined distance. That commit becomes the 'base' snapshot for 3-way merges."
 
 # --- Section 5: Complexity Summary ---
 Add-H1 "5. Data Structures & Complexity Summary"
