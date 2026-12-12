@@ -13,17 +13,16 @@ void printUsage() {
     std::cout
         << "MiniGit - Data Structures VCS (C++17)\n"
         << "Usage: minigit <command> [args...]\n\n"
-        << "MVP Commands:\n"
+        << "Commands:\n"
         << "  init                  Initialize a new .mygit repository\n"
         << "  add <path | .>        Stage file(s) or directory for commit\n"
         << "  commit -m <msg>       Record staged snapshot to the Commit DAG\n"
         << "  status                Show working tree & staging status\n"
         << "  log [-n <count>]      Display commit history (BFS on Commit DAG)\n"
-        << "  checkout <ref>        Switch branches or restore a commit snapshot\n\n"
-        << "Coming in Phase 4:\n"
-        << "  branch [name]         List or create branches\n"
-        << "  merge <branch>        Merge a branch using Commit DAG LCA\n"
-        << "  diff [file]           Show line-by-line LCS diff\n\n"
+        << "  checkout <ref>        Switch branches or restore a commit snapshot\n"
+        << "  branch [name]         List branches or create a new branch\n"
+        << "  merge <branch>        Merge a branch (fast-forward or 3-way LCA)\n"
+        << "  diff [file | a b]     Show line-by-line LCS diff\n\n"
         << "Utility:\n"
         << "  hash <file>           Compute SHA-256 blob hash of a file\n"
         << "  --help                Show this help message\n";
@@ -168,6 +167,79 @@ int main(int argc, char* argv[]) {
             } else {
                 std::cout << "Switched to branch '" << target << "' ("
                           << minigit::shortHash(resolved) << ")\n";
+            }
+            return 0;
+        }
+
+        if (cmd == "branch") {
+            if (argc < 3) {
+                auto branches = repo.listBranches();
+                std::string current = repo.dag().currentBranch();
+                if (branches.empty()) {
+                    std::cout << "No branches yet (make an initial commit first).\n";
+                } else {
+                    for (const auto& b : branches) {
+                        std::string tip = repo.dag().getBranchCommit(b);
+                        std::cout << (b == current ? "* " : "  ")
+                                  << b << " (" << minigit::shortHash(tip) << ")\n";
+                    }
+                }
+                return 0;
+            }
+            repo.createBranch(argv[2]);
+            std::cout << "Created branch '" << argv[2] << "' at "
+                      << minigit::shortHash(repo.dag().headCommitHash()) << "\n";
+            return 0;
+        }
+
+        if (cmd == "merge") {
+            if (argc < 3) {
+                std::cerr << "Usage: minigit merge <branch>\n";
+                return 1;
+            }
+            std::string targetBranch = argv[2];
+            auto res = repo.merge(targetBranch);
+            switch (res.kind) {
+                case minigit::MergeKind::AlreadyUpToDate:
+                    std::cout << "Already up to date.\n";
+                    break;
+                case minigit::MergeKind::FastForward:
+                    std::cout << "Fast-forward merge to " << minigit::shortHash(res.commitHash)
+                              << " (LCA: " << minigit::shortHash(res.lcaHash) << ")\n";
+                    break;
+                case minigit::MergeKind::ThreeWayClean:
+                    std::cout << "3-way merge succeeded! Commit " << minigit::shortHash(res.commitHash)
+                              << " (LCA: " << minigit::shortHash(res.lcaHash) << ")\n";
+                    break;
+                case minigit::MergeKind::ThreeWayConflict:
+                    std::cout << "3-way merge completed with CONFLICTS in Commit "
+                              << minigit::shortHash(res.commitHash)
+                              << " (LCA: " << minigit::shortHash(res.lcaHash) << "):\n";
+                    for (const auto& f : res.conflicts) {
+                        std::cout << "  CONFLICT: " << f << "\n";
+                    }
+                    std::cout << "Resolve conflict markers (<<<<<<< / ======= / >>>>>>>) and commit.\n";
+                    break;
+            }
+            return 0;
+        }
+
+        if (cmd == "diff") {
+            std::vector<minigit::FileDiff> diffs;
+            if (argc == 2) {
+                diffs = repo.diffWorking();
+            } else if (argc == 3) {
+                diffs = repo.diffWorking(argv[2]);
+            } else {
+                std::string fileFilter = (argc >= 5) ? argv[4] : "";
+                diffs = repo.diffCommits(argv[2], argv[3], fileFilter);
+            }
+            if (diffs.empty()) {
+                std::cout << "No differences.\n";
+            } else {
+                for (const auto& d : diffs) {
+                    std::cout << minigit::Diff::formatUnified(d) << "\n";
+                }
             }
             return 0;
         }
