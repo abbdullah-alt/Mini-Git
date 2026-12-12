@@ -285,4 +285,241 @@ std::string Repository::checkout(const std::string& target) {
     return targetHash;
 }
 
+std::vector<std::string> Repository::listBranches() const {
+    requireInitialized();
+    return dag_.listBranches();
+}
+
+void Repository::createBranch(const std::string& branchName) {
+    requireInitialized();
+    if (branchName.empty()) {
+        throw std::runtime_error("Branch name cannot be empty.");
+    }
+    if (branchName.find('/') != std::string::npos || branchName.find('\\') != std::string::npos ||
+        branchName.find(' ') != std::string::npos) {
+        throw std::runtime_error("Invalid branch name: '" + branchName + "'");
+    }
+    if (dag_.branchExists(branchName)) {
+        throw std::runtime_error("Branch already exists: " + branchName);
+    }
+    const std::string headHash = dag_.headCommitHash();
+    if (headHash.empty()) {
+        throw std::runtime_error("Cannot create branch before the initial commit.");
+    }
+    dag_.setBranchCommit(branchName, headHash);
+}
+
+MergeResult Repository::merge(const std::string& branchName) {
+    requireInitialized();
+    if (dag_.isDetachedHead()) {
+        throw std::runtime_error("Cannot merge in detached HEAD state. Checkout a branch first.");
+    }
+    if (!dag_.branchExists(branchName)) {
+        throw std::runtime_error("Branch not found: " + branchName);
+    }
+
+    const std::string currBranch = dag_.currentBranch();
+    if (currBranch == branchName) {
+        throw std::runtime_error("Cannot merge branch '" + branchName + "' into itself.");
+    }
+
+    const std::string oursHash = dag_.headCommitHash();
+    const std::string theirsHash = dag_.getBranchCommit(branchName);
+    if (oursHash.empty() || theirsHash.empty()) {
+        throw std::runtime_error("Both branches must have at least one commit to merge.");
+    }
+
+    MergeResult result;
+
+    // 1. Already up-to-date?
+    if (oursHash == theirsHash || dag_.isAncestor(theirsHash, oursHash)) {
+        result.kind = MergeKind::AlreadyUpToDate;
+        result.lcaHash = theirsHash;
+        result.commitHash = oursHash;
+        return result;
+    }
+
+    // 2. Fast-Forward merge? (ours is a direct ancestor of theirs)
+    if (dag_.isAncestor(oursHash, theirsHash)) {
+        HashTable<std::string, std::string> targetFiles = loadCommitFiles(theirsHash);
+        Index idx(root_);
+        idx.load();
+        for (const auto& entry : idx.sortedEntries()) {
+            if (!targetFiles.contains(entry.first)) {
+                FsUtils::removeFile(root_ / entry.first);
+            }
+        }
+        idx.clear();
+        auto targetList = targetFiles.entries();
+        std::sort(targetList.begin(), targetList.end(),
+                  [](const auto& a, const auto& b) { return a.first < b.first; });
+        for (const auto& entry : targetList) {
+            ObjectRecord blob = store_.readObject(entry.second);
+            FsUtils::writeFile(root_ / entry.first, blob.content);
+            idx.stage(entry.first, entry.second);
+        }
+        idx.save();
+        dag_.setBranchCommit(currBranch, theirsHash);
+
+        result.kind = MergeKind::FastForward;
+        result.lcaHash = oursHash;
+        result.commitHash = theirsHash;
+        return result;
+    }
+
+    // 3. True 3-Way Merge using Lowest Common Ancestor (LCA) on Commit DAG
+    const std::string lcaHash = dag_.findLCA(oursHash, theirsHash);
+    result.lcaHash = lcaHash;
+
+    HashTable<std::string, std::string> baseFiles = loadCommitFiles(lcaHash);
+    HashTable<std::string, std::string> oursFiles = loadCommitFiles(oursHash);
+    HashTable<std::string, std::string> theirsFiles = loadCommitFiles(theirsHash);
+
+    // Collect sorted union of all file paths across base, ours, and theirs
+    HashTable<std::string, bool> allPathsSet;
+    for (const auto& e : baseFiles.entries())   allPathsSet.insert(e.first, true);
+    for (const auto& e : oursFiles.entries())   allPathsSet.insert(e.first, true);
+    for (const auto& e : theirsFiles.entries()) allPathsSet.insert(e.first, true);
+
+    std::vector<std::string> allPaths = allPathsSet.keys();
+    std::sort(allPaths.begin(), allPaths.end());
+
+    // Clear old tracked files that may be deleted by the merge
+    Index idx(root_);
+    idx.load();
+    auto oldTracked = idx.sortedEntries();
+    idx.clear();
+
+    HashTable<std::string, std::string> mergedFiles;
+
+    for (const std::string& path : allPaths) {
+        const std::string b = baseFiles.getOrDefault(path, "");
+        const std::string o = oursFiles.getOrDefault(path, "");
+        const std::string t = theirsFiles.getOrDefault(path, "");
+
+        std::string chosenHash;
+        if (o == t) {
+            chosenHash = o; // Identical on both sides (or both deleted)
+        } else if (o == b) {
+            chosenHash = t; // Only theirs changed/added/deleted
+        } else if (t == b) {
+            chosenHash = o; // Only ours changed/added/deleted
+        } else {
+            // Both sides modified the same file differently -> emit conflict markers
+            std::string oursContent = o.empty() ? "" : store_.readObject(o).content;
+            std::string theirsContent = t.empty() ? "" : store_.readObject(t).content;
+            std::string mergedContent =
+                "<<<<<<< HEAD (" + currBranch + ")\n" +
+                oursContent +
+                ((!oursContent.empty() && oursContent.back() != '\n') ? "\n" : "") +
+                "=======\n" +
+                theirsContent +
+                ((!theirsContent.empty() && theirsContent.back() != '\n') ? "\n" : "") +
+                ">>>>>>> " + branchName + "\n";
+
+            chosenHash = store_.writeObject("blob", mergedContent);
+            result.conflicts.push_back(path);
+        }
+
+        if (!chosenHash.empty()) {
+            mergedFiles.insert(path, chosenHash);
+        }
+    }
+
+    // Remove previously tracked files absent from the merged result
+    for (const auto& oldEntry : oldTracked) {
+        if (!mergedFiles.contains(oldEntry.first)) {
+            FsUtils::removeFile(root_ / oldEntry.first);
+        }
+    }
+
+    // Write merged snapshot to disk and staging index
+    auto mergedList = mergedFiles.entries();
+    std::sort(mergedList.begin(), mergedList.end(),
+              [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (const auto& entry : mergedList) {
+        ObjectRecord blob = store_.readObject(entry.second);
+        FsUtils::writeFile(root_ / entry.first, blob.content);
+        idx.stage(entry.first, entry.second);
+    }
+    idx.save();
+
+    // Persist Merkle Tree and create a 2-parent merge commit in the Commit DAG
+    auto mergedTree = MerkleTree::buildFromEntries(idx.sortedEntries());
+    std::string mergedTreeHash = MerkleTree::persist(*mergedTree, store_);
+
+    std::string mergeMsg = "Merge branch '" + branchName + "' into " + currBranch;
+    if (!result.conflicts.empty()) {
+        mergeMsg += " (with conflicts)";
+    }
+    std::string mergeCommitHash = dag_.createCommit(mergedTreeHash, {oursHash, theirsHash}, mergeMsg);
+    dag_.setBranchCommit(currBranch, mergeCommitHash);
+
+    result.kind = result.conflicts.empty() ? MergeKind::ThreeWayClean : MergeKind::ThreeWayConflict;
+    result.commitHash = mergeCommitHash;
+    return result;
+}
+
+std::vector<FileDiff> Repository::diffWorking(const std::string& fileFilter) const {
+    requireInitialized();
+    const std::string normFilter = fileFilter.empty() ? "" : FsUtils::normalizePath(fileFilter);
+
+    Index idx(root_);
+    idx.load();
+
+    std::vector<FileDiff> diffs;
+    for (const auto& entry : idx.sortedEntries()) {
+        const std::string& path = entry.first;
+        if (!normFilter.empty() && path != normFilter) {
+            continue;
+        }
+        std::string oldText = store_.readObject(entry.second).content;
+        std::string newText = FsUtils::isFile(root_ / path) ? FsUtils::readFile(root_ / path) : "";
+        if (oldText != newText) {
+            diffs.push_back(Diff::compute(path, oldText, newText));
+        }
+    }
+    return diffs;
+}
+
+std::vector<FileDiff> Repository::diffCommits(
+    const std::string& refA,
+    const std::string& refB,
+    const std::string& fileFilter
+) const {
+    requireInitialized();
+    const std::string hashA = dag_.resolveRef(refA);
+    const std::string hashB = dag_.resolveRef(refB);
+    if (hashA.empty()) throw std::runtime_error("Unknown ref: " + refA);
+    if (hashB.empty()) throw std::runtime_error("Unknown ref: " + refB);
+
+    const std::string normFilter = fileFilter.empty() ? "" : FsUtils::normalizePath(fileFilter);
+
+    auto filesA = loadCommitFiles(hashA);
+    auto filesB = loadCommitFiles(hashB);
+
+    HashTable<std::string, bool> allPaths;
+    for (const auto& e : filesA.entries()) allPaths.insert(e.first, true);
+    for (const auto& e : filesB.entries()) allPaths.insert(e.first, true);
+
+    auto sortedPaths = allPaths.keys();
+    std::sort(sortedPaths.begin(), sortedPaths.end());
+
+    std::vector<FileDiff> diffs;
+    for (const std::string& path : sortedPaths) {
+        if (!normFilter.empty() && path != normFilter) {
+            continue;
+        }
+        std::string hA = filesA.getOrDefault(path, "");
+        std::string hB = filesB.getOrDefault(path, "");
+        if (hA == hB) {
+            continue; // O(1) hash skip when file is identical!
+        }
+        std::string textA = hA.empty() ? "" : store_.readObject(hA).content;
+        std::string textB = hB.empty() ? "" : store_.readObject(hB).content;
+        diffs.push_back(Diff::compute(path, textA, textB));
+    }
+    return diffs;
+}
+
 } // namespace minigit

@@ -1,6 +1,7 @@
 #ifndef MINIGIT_CORE_REPOSITORY_HPP
 #define MINIGIT_CORE_REPOSITORY_HPP
 
+#include "core/Diff.hpp"
 #include "core/Index.hpp"
 #include "core/ObjectStore.hpp"
 #include "ds/CommitDAG.hpp"
@@ -41,6 +42,20 @@ struct StatusReport {
         return !hasStagedChanges() && modifiedNotStaged.empty() &&
                deletedNotStaged.empty() && untracked.empty();
     }
+};
+
+enum class MergeKind {
+    AlreadyUpToDate,
+    FastForward,
+    ThreeWayClean,
+    ThreeWayConflict
+};
+
+struct MergeResult {
+    MergeKind kind = MergeKind::AlreadyUpToDate;
+    std::string lcaHash;                // Lowest Common Ancestor found via BFS on CommitDAG
+    std::string commitHash;             // Resulting commit hash on current branch
+    std::vector<std::string> conflicts; // File paths with conflict markers
 };
 
 /**
@@ -93,6 +108,26 @@ public:
      * Updates HEAD (branch switch or detached HEAD). Returns resolved commit hash.
      */
     std::string checkout(const std::string& target);
+
+    // --- Phase 4: Branching, 3-Way Merge (LCA) & Diff (LCS) ---
+    std::vector<std::string> listBranches() const;
+    void createBranch(const std::string& branchName);
+
+    /**
+     * Merges `branchName` into current HEAD branch using CommitDAG LCA.
+     * Supports fast-forward and 3-way merge (inserting conflict markers if needed).
+     */
+    MergeResult merge(const std::string& branchName);
+
+    /** Computes LCS line-by-line diff of Working Tree vs. Staging Index. */
+    std::vector<FileDiff> diffWorking(const std::string& fileFilter = "") const;
+
+    /** Computes LCS line-by-line diff between two commits/branches. */
+    std::vector<FileDiff> diffCommits(
+        const std::string& refA,
+        const std::string& refB,
+        const std::string& fileFilter = ""
+    ) const;
 };
 
 } // namespace minigit
