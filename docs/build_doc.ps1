@@ -227,10 +227,14 @@ Add-Bullet "2.4 N-ary / Merkle Tree (MerkleTree.hpp / MerkleTree.cpp): " "Direct
 Add-Bullet "2.5 Commit DAG (CommitDAG.hpp / CommitDAG.cpp): " "Directed Acyclic Graph of Commit nodes supporting branch refs, HEAD resolution, BFS history traversal, ancestry checks, and Lowest Common Ancestor (LCA) for 3-way merges."
 Add-Bullet "2.6 Verification (tests/test_phase2.cpp): " "All 4 Phase 2 Data Structure unit tests compiled with zero warnings and passed."
 
-Add-H2 "Phase 3: MVP Version Control Commands & CLI [NEXT]"
-Add-Paragraph "Implements the full basic Git workflow from the terminal: init, add, commit, status, log, and checkout."
+Add-H2 "Phase 3: MVP Version Control Commands & CLI [COMPLETED]"
+Add-Paragraph "Implements the full basic Git workflow from the terminal and shared Repository API: init, add, commit, status, log, and checkout."
+Add-Bullet "3.1 Repository Engine (Repository.hpp / Repository.cpp): " "Coordinates Index, ObjectStore, MerkleTree, and CommitDAG with structured return types (StatusReport, vector<Commit>) so both CLI and Raylib GUI share identical logic."
+Add-Bullet "3.2 init / add / commit: " "Initializes .mygit/, stages files/directories or '.', prevents no-op commits by comparing Merkle root hashes in O(1), persists Merkle Tree + Commit node, and advances branch refs."
+Add-Bullet "3.3 status / log / checkout: " "3-way state comparison (HEAD tree vs. staging index vs. working directory), BFS commit history traversal, and full working-directory restoration (supporting both branch switching and detached HEAD)."
+Add-Bullet "3.4 CLI Router (src/cli/main.cpp): " "Wired all 6 MVP commands with clean output formatting and verified end-to-end (init -> add -> commit -> modify -> status -> log -> checkout v1 -> checkout main)."
 
-Add-H2 "Phase 4: Branching, 3-Way Merge (LCA) & Diff (LCS) [PLANNED]"
+Add-H2 "Phase 4: Branching, 3-Way Merge (LCA) & Diff (LCS) [NEXT]"
 Add-Paragraph "Showcases graph algorithms and Dynamic Programming: branch creation/switching, Lowest Common Ancestor (LCA) on the Commit DAG for fast-forward and 3-way merges (with conflict markers), and line-by-line Longest Common Subsequence (LCS) diff."
 
 Add-H2 "Phase 5: Raylib Visual GUI (minigit_gui.exe) [PLANNED]"
@@ -254,6 +258,11 @@ Add-Bullet "Index (include/core/Index.hpp, src/core/Index.cpp): " "Wraps HashTab
 Add-Bullet "ObjectStore (include/core/ObjectStore.hpp, src/core/ObjectStore.cpp): " "Writes plain-text envelopes ('type <t>\nsize <n>\n\n<content>') to .mygit/objects/<hash>. Skips writing if the hash file already exists (deduplication) and supports short-hash prefix lookup (e.g., 8-char hash)."
 Add-Bullet "MerkleTree (include/ds/MerkleTree.hpp, src/core/MerkleTree.cpp): " "Builds an N-ary tree from staged paths, sorts every folder's children alphabetically, and hashes bottom-up. Two snapshots with identical files always produce the exact same root hash regardless of staging order."
 Add-Bullet "CommitDAG (include/ds/CommitDAG.hpp, src/core/CommitDAG.cpp): " "Caches commits in our custom HashTable, manages HEAD and .mygit/refs/heads/<branch>, and implements BFS history traversal, isAncestor(), and findLCA() (intersecting BFS distance maps from both branch tips)."
+
+Add-H2 "Phase 3 Implementation Details"
+Add-Bullet "Repository (include/core/Repository.hpp, src/core/Repository.cpp): " "Acts as the single entry point for all VCS operations. status() compares 3 HashTables (HEAD Merkle Tree, Index, and Working Tree) in O(N) time. commit() checks headCommit.treeHash == newTreeRoot->hash in O(1) to block empty duplicate commits."
+Add-Bullet "checkout() Safety: " "When switching to another commit or branch, MiniGit only removes previously tracked files that do not exist in the target snapshot, restores target blobs from ObjectStore, syncs .mygit/index, and updates HEAD (either symbolic branch ref or detached commit hash)."
+Add-Bullet "CLI Frontend (src/cli/main.cpp): " "Parses command-line arguments and delegates all work to Repository, printing clean Git-style status and log output."
 
 # --- Section 4: Questions, Answers & Best Practices ---
 Add-H1 "4. Questions, Answers & Design Decisions Log"
@@ -287,6 +296,9 @@ Add-Paragraph "Unlike a simple binary tree, a Commit DAG can have merge commits 
 Add-H2 "Q8: What is an .hpp file (and why does HashTable.hpp have no .cpp)?"
 Add-Paragraph "An .hpp file is a C++ Header File (the C++ equivalent of .h in C). In C++, code is split into two files: the .hpp file (the blueprint/interface declaring class names, structs, and function signatures) and the .cpp file (the implementation containing the actual function bodies). Using .hpp instead of .h signals that the header uses C++-only features like classes, namespaces, and templates."
 Add-Callout "Why HashTable.hpp has no HashTable.cpp:" "HashTable<K, V> is a C++ template. The compiler must see the full template implementation at compile time whenever it creates a concrete type like HashTable<string, string> or HashTable<string, Commit>, so template classes live completely inside their .hpp file (header-only)."
+
+Add-H2 "Q9: How does 'minigit status' know if a file is Staged, Modified, or Untracked?"
+Add-Paragraph "MiniGit compares three HashTables (each mapping filepath -> blobHash): (1) HEAD commit's flattened Merkle Tree, (2) the Staging Index (.mygit/index), and (3) the current Working Directory on disk. Index vs HEAD tells us what is Staged (new/modified/deleted). Working Directory vs Index tells us what is Modified/Deleted not staged, or Untracked (on disk but not in Index)."
 
 # --- Section 5: Complexity Summary ---
 Add-H1 "5. Data Structures & Complexity Summary"
