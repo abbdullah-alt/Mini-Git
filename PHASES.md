@@ -88,16 +88,16 @@ MiniGit/
 ## Phase 3: MVP Version Control Commands & CLI
 **Goal:** Deliver a complete, working Git workflow from the terminal.
 
-- [ ] **3.1 `init`** — Creates `.mygit/`, `.mygit/objects/`, `.mygit/refs/heads/`, `.mygit/HEAD` (`ref: refs/heads/main`), and empty `.mygit/index`.
-- [ ] **3.2 `add <path | .>`** — Hashes file(s), writes blob object(s) to `.mygit/objects/`, and updates `.mygit/index`.
-- [ ] **3.3 `commit -m "<message>"`** — Builds a `MerkleTree` from the staging index, writes tree & commit objects, and updates current branch ref.
-- [ ] **3.4 `status`** — Compares Working Directory vs. Staging Index vs. `HEAD` Commit Tree to classify files as:
+- [x] **3.1 `init`** — Creates `.mygit/`, `.mygit/objects/`, `.mygit/refs/heads/`, `.mygit/HEAD` (`ref: refs/heads/main`), and empty `.mygit/index`.
+- [x] **3.2 `add <path | .>`** — Hashes file(s), writes blob object(s) to `.mygit/objects/`, and updates `.mygit/index`.
+- [x] **3.3 `commit -m "<message>"`** — Builds a `MerkleTree` from the staging index, writes tree & commit objects, and updates current branch ref.
+- [x] **3.4 `status`** — Compares Working Directory vs. Staging Index vs. `HEAD` Commit Tree to classify files as:
   - *Staged (new / modified / deleted)*
   - *Modified (not staged)*
   - *Untracked*
-- [ ] **3.5 `log`** — Traverses the Commit DAG from `HEAD` backwards and prints commit hash, parents, timestamp, and message.
-- [ ] **3.6 `checkout <branch | commitHash>`** — Restores working directory files from the target commit's `MerkleTree`, updates `index` and `HEAD` (supports branch switch & detached HEAD).
-- [ ] **3.7 CLI Router (`src/cli/main.cpp`)** — Clean argument parsing, helpful error messages, and exit codes.
+- [x] **3.5 `log`** — Traverses the Commit DAG from `HEAD` backwards and prints commit hash, parents, timestamp, and message.
+- [x] **3.6 `checkout <branch | commitHash>`** — Restores working directory files from the target commit's `MerkleTree`, updates `index` and `HEAD` (supports branch switch & detached HEAD).
+- [x] **3.7 CLI Router (`src/cli/main.cpp`)** — Clean argument parsing, helpful error messages, and exit codes.
 
 **Milestone Check:** Run `init -> add -> commit -> modify -> status -> log -> checkout` on a test folder and verify files are accurately tracked and restored.
 
