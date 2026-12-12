@@ -106,18 +106,18 @@ MiniGit/
 ## Phase 4: Branching, 3-Way Merge (LCA) & Diff (LCS)
 **Goal:** Showcase graph algorithms and dynamic programming.
 
-- [ ] **4.1 `branch [name]`**
+- [x] **4.1 `branch [name]`**
   - No args: lists all branches with `*` on current branch.
   - With `<name>`: creates `.mygit/refs/heads/<name>` pointing to current `HEAD` commit.
-- [ ] **4.2 Lowest Common Ancestor (LCA) in `CommitDAG`**
+- [x] **4.2 Lowest Common Ancestor (LCA) in `CommitDAG`**
   - BFS from both branch tips to collect ancestor sets & distances, returning the closest common ancestor commit.
-- [ ] **4.3 `merge <branch>`**
+- [x] **4.3 `merge <branch>`**
   - Detects already-up-to-date and **fast-forward** merges.
   - Performs **3-way merge** using `base` (LCA), `ours` (`HEAD`), and `theirs` (`<branch>`):
     - Auto-merges non-overlapping file changes.
     - Inserts conflict markers (`<<<<<<< HEAD`, `=======`, `>>>>>>> <branch>`) when both sides modified the same file differently.
     - Creates a 2-parent merge commit in the DAG.
-- [ ] **4.4 `diff [file]` (Dynamic Programming LCS)**
+- [x] **4.4 `diff [file]` (Dynamic Programming LCS)**
   - Implements line-by-line **Longest Common Subsequence (LCS)** DP table in `Diff.hpp / Diff.cpp`.
   - Outputs unified-style `+` (added), `-` (removed), and unchanged context lines comparing working tree vs. index (or commit vs. commit).
 
