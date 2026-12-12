@@ -64,19 +64,19 @@ MiniGit/
 ## Phase 2: Core Data Structures & Persistence Layer
 **Goal:** Implement the Data Structures that power MiniGit and connect them to `.mygit/`.
 
-- [ ] **2.1 Custom Hash Table (`HashTable.hpp`)**
+- [x] **2.1 Custom Hash Table (`HashTable.hpp`)**
   - Generic `HashTable<K, V>` using separate chaining, polynomial/FNV hash function, load-factor tracking, and automatic rehashing.
   - Operations: `insert`, `get`, `contains`, `remove`, `keys`, `size`.
-- [ ] **2.2 Staging Area (`Index.hpp / Index.cpp`)**
+- [x] **2.2 Staging Area (`Index.hpp / Index.cpp`)**
   - Backed by `HashTable<std::string, std::string>` mapping `relativePath -> blobHash`.
   - Plain-text load/save to `.mygit/index`.
-- [ ] **2.3 Object Store (`ObjectStore.hpp / ObjectStore.cpp`)**
+- [x] **2.3 Object Store (`ObjectStore.hpp / ObjectStore.cpp`)**
   - Saves and reads `blob`, `tree`, and `commit` objects in `.mygit/objects/<hash>`.
   - Deduplicates identical content automatically.
-- [ ] **2.4 N-ary / Merkle Tree (`MerkleTree.hpp / MerkleTree.cpp`)**
+- [x] **2.4 N-ary / Merkle Tree (`MerkleTree.hpp / MerkleTree.cpp`)**
   - `TreeNode` representing files (leaves) and directories (internal nodes).
   - Builds a tree from the staging `Index`, computes bottom-up child hashes, serializes/deserializes tree objects, and flattens a tree back into `path -> blobHash`.
-- [ ] **2.5 Commit DAG (`CommitDAG.hpp / CommitDAG.cpp`)**
+- [x] **2.5 Commit DAG (`CommitDAG.hpp / CommitDAG.cpp`)**
   - `Commit` struct: `{ hash, message, treeHash, parents[], timestamp }`.
   - Loads commits into an in-memory DAG (adjacency list via `HashTable`), resolves `HEAD` and `.mygit/refs/heads/<branch>`.
   - Supports BFS/DFS traversal for history and ancestry lookup.
