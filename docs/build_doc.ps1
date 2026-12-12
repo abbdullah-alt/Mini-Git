@@ -284,6 +284,10 @@ Add-Paragraph "Because every directory node's hash is computed from its children
 Add-H2 "Q7: How does Lowest Common Ancestor (LCA) work on a Commit DAG?"
 Add-Paragraph "Unlike a simple binary tree, a Commit DAG can have merge commits with 2 parents. To find the LCA of branches A and B, we run BFS backwards from A to record every ancestor's hop distance, run BFS backwards from B to do the same, and pick the common ancestor with the smallest combined distance. That commit becomes the 'base' snapshot for 3-way merges."
 
+Add-H2 "Q8: What is an .hpp file (and why does HashTable.hpp have no .cpp)?"
+Add-Paragraph "An .hpp file is a C++ Header File (the C++ equivalent of .h in C). In C++, code is split into two files: the .hpp file (the blueprint/interface declaring class names, structs, and function signatures) and the .cpp file (the implementation containing the actual function bodies). Using .hpp instead of .h signals that the header uses C++-only features like classes, namespaces, and templates."
+Add-Callout "Why HashTable.hpp has no HashTable.cpp:" "HashTable<K, V> is a C++ template. The compiler must see the full template implementation at compile time whenever it creates a concrete type like HashTable<string, string> or HashTable<string, Commit>, so template classes live completely inside their .hpp file (header-only)."
+
 # --- Section 5: Complexity Summary ---
 Add-H1 "5. Data Structures & Complexity Summary"
 Add-Table `
