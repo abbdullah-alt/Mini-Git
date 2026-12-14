@@ -22,7 +22,9 @@ void printUsage() {
         << "  checkout <ref>        Switch branches or restore a commit snapshot\n"
         << "  branch [name]         List branches or create a new branch\n"
         << "  merge <branch>        Merge a branch (fast-forward or 3-way LCA)\n"
-        << "  diff [file | a b]     Show line-by-line LCS diff\n\n"
+        << "  diff [file | a b]     Show line-by-line LCS diff\n"
+        << "  stash [pop|list|msg]  Save or restore uncommitted changes (Stack)\n"
+        << "  tag [name] [ref]      List lightweight tags or tag a commit\n\n"
         << "Utility:\n"
         << "  hash <file>           Compute SHA-256 blob hash of a file\n"
         << "  --help                Show this help message\n";
@@ -240,6 +242,53 @@ int main(int argc, char* argv[]) {
                 for (const auto& d : diffs) {
                     std::cout << minigit::Diff::formatUnified(d) << "\n";
                 }
+            }
+            return 0;
+        }
+
+        if (cmd == "stash") {
+            if (argc >= 3 && std::string(argv[2]) == "pop") {
+                auto popped = repo.stashPop();
+                std::cout << "Popped stash: " << popped.message
+                          << " (" << minigit::shortHash(popped.treeHash) << ")\n";
+            } else if (argc >= 3 && std::string(argv[2]) == "list") {
+                auto stashes = repo.listStashes();
+                if (stashes.empty()) {
+                    std::cout << "Stash stack is empty.\n";
+                } else {
+                    for (std::size_t i = 0; i < stashes.size(); ++i) {
+                        std::cout << "stash@{" << i << "}: [" << stashes[i].branch << "] "
+                                  << stashes[i].message << " (" << stashes[i].timestamp << ")\n";
+                    }
+                }
+            } else {
+                std::string msg;
+                for (int i = 2; i < argc; ++i) {
+                    if (i > 2) msg += " ";
+                    msg += argv[i];
+                }
+                auto pushed = repo.stashPush(msg);
+                std::cout << "Saved working directory to stash: " << pushed.message
+                          << " (" << minigit::shortHash(pushed.treeHash) << ")\n";
+            }
+            return 0;
+        }
+
+        if (cmd == "tag") {
+            if (argc == 2 || (argc == 3 && std::string(argv[2]) == "-l")) {
+                auto tags = repo.listTags();
+                if (tags.empty()) {
+                    std::cout << "No tags yet.\n";
+                } else {
+                    for (const auto& t : tags) {
+                        std::cout << t.name << " -> " << minigit::shortHash(t.commitHash) << "\n";
+                    }
+                }
+            } else {
+                std::string tagName = argv[2];
+                std::string targetRef = (argc >= 4) ? argv[3] : "";
+                repo.createTag(tagName, targetRef);
+                std::cout << "Created tag '" << tagName << "'\n";
             }
             return 0;
         }
