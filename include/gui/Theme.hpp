@@ -11,32 +11,101 @@
 namespace minigit::gui {
 
 namespace Theme {
-    // Modern Soft Dark Palette (Slate / GitHub-Dark refined)
-    constexpr Color BgCanvas    = { 11, 15, 23, 255 };   // Deep backdrop behind floating cards
-    constexpr Color BgCard      = { 20, 26, 36, 255 };   // Floating rounded card surface
-    constexpr Color BgCardAlt   = { 27, 35, 48, 255 };   // Subtle elevated header / hover surface
-    constexpr Color BgInput     = { 13, 18, 28, 255 };   // Recessed input field
-    constexpr Color Border      = { 42, 52, 68, 255 };   // Soft card border
-    constexpr Color BorderFocus = { 96, 165, 250, 255 }; // Soft sky-blue focus ring
+    inline bool isLightMode = false;
 
-    constexpr Color TextPrimary = { 238, 242, 247, 255 };
-    constexpr Color TextMuted   = { 148, 163, 184, 255 };
+    // Dynamic Palette (switches cleanly between GitHub Dark and Daylight Light)
+    inline Color BgCanvas    = { 11, 15, 23, 255 };   // Deep backdrop behind floating cards
+    inline Color BgCard      = { 20, 26, 36, 255 };   // Floating rounded card surface
+    inline Color BgCardAlt   = { 27, 35, 48, 255 };   // Subtle elevated header / hover surface
+    inline Color BgInput     = { 13, 18, 28, 255 };   // Recessed input field
+    inline Color Border      = { 42, 52, 68, 255 };   // Soft card border
+    inline Color BorderFocus = { 96, 165, 250, 255 }; // Soft sky-blue focus ring
+    inline Color GridDot     = { 42, 54, 72, 160 };   // Subtle DAG canvas dot grid
+    inline Color HoverTint   = { 27, 35, 48, 130 };   // Subtle row hover tint
 
-    constexpr Color AccentBlue   = { 96, 165, 250, 255 };
-    constexpr Color AccentGreen  = { 74, 222, 128, 255 };
-    constexpr Color AccentRed    = { 248, 113, 113, 255 };
-    constexpr Color AccentAmber  = { 251, 191, 36, 255 };
-    constexpr Color AccentPurple = { 192, 132, 252, 255 };
+    inline Color TextPrimary = { 238, 242, 247, 255 };
+    inline Color TextMuted   = { 148, 163, 184, 255 };
 
-    constexpr Color BtnPrimary     = { 34, 139, 76, 255 };
-    constexpr Color BtnPrimaryHov  = { 45, 168, 94, 255 };
-    constexpr Color BtnSecondary   = { 34, 43, 58, 255 };
-    constexpr Color BtnSecondaryHv = { 48, 60, 80, 255 };
-    constexpr Color BtnBlue        = { 37, 99, 235, 255 };
-    constexpr Color BtnBlueHov     = { 59, 130, 246, 255 };
+    inline Color AccentBlue   = { 96, 165, 250, 255 };
+    inline Color AccentGreen  = { 74, 222, 128, 255 };
+    inline Color AccentRed    = { 248, 113, 113, 255 };
+    inline Color AccentAmber  = { 251, 191, 36, 255 };
+    inline Color AccentPurple = { 192, 132, 252, 255 };
 
-    constexpr Color DiffAddBg = { 20, 58, 39, 255 };
-    constexpr Color DiffDelBg = { 68, 28, 36, 255 };
+    inline Color BtnPrimary     = { 34, 139, 76, 255 };
+    inline Color BtnPrimaryHov  = { 45, 168, 94, 255 };
+    inline Color BtnSecondary   = { 34, 43, 58, 255 };
+    inline Color BtnSecondaryHv = { 48, 60, 80, 255 };
+    inline Color BtnBlue        = { 37, 99, 235, 255 };
+    inline Color BtnBlueHov     = { 59, 130, 246, 255 };
+
+    inline Color DiffAddBg = { 20, 58, 39, 255 };
+    inline Color DiffDelBg = { 68, 28, 36, 255 };
+
+    inline void applyTheme(bool light) {
+        isLightMode = light;
+        if (light) {
+            BgCanvas    = { 241, 245, 249, 255 };
+            BgCard      = { 255, 255, 255, 255 };
+            BgCardAlt   = { 241, 245, 249, 255 };
+            BgInput     = { 248, 250, 252, 255 };
+            Border      = { 203, 213, 225, 255 };
+            BorderFocus = { 37, 99, 235, 255 };
+            GridDot     = { 186, 198, 214, 180 };
+            HoverTint   = { 226, 232, 240, 150 };
+
+            TextPrimary = { 15, 23, 42, 255 };
+            TextMuted   = { 100, 116, 139, 255 };
+
+            AccentBlue   = { 37, 99, 235, 255 };
+            AccentGreen  = { 22, 163, 74, 255 };
+            AccentRed    = { 220, 38, 38, 255 };
+            AccentAmber  = { 217, 119, 6, 255 };
+            AccentPurple = { 147, 51, 234, 255 };
+
+            BtnPrimary     = { 22, 163, 74, 255 };
+            BtnPrimaryHov  = { 21, 128, 61, 255 };
+            BtnSecondary   = { 226, 232, 240, 255 };
+            BtnSecondaryHv = { 203, 213, 225, 255 };
+            BtnBlue        = { 37, 99, 235, 255 };
+            BtnBlueHov     = { 29, 78, 216, 255 };
+
+            DiffAddBg = { 220, 252, 231, 255 };
+            DiffDelBg = { 254, 226, 226, 255 };
+        } else {
+            BgCanvas    = { 11, 15, 23, 255 };
+            BgCard      = { 20, 26, 36, 255 };
+            BgCardAlt   = { 27, 35, 48, 255 };
+            BgInput     = { 13, 18, 28, 255 };
+            Border      = { 42, 52, 68, 255 };
+            BorderFocus = { 96, 165, 250, 255 };
+            GridDot     = { 42, 54, 72, 160 };
+            HoverTint   = { 27, 35, 48, 130 };
+
+            TextPrimary = { 238, 242, 247, 255 };
+            TextMuted   = { 148, 163, 184, 255 };
+
+            AccentBlue   = { 96, 165, 250, 255 };
+            AccentGreen  = { 74, 222, 128, 255 };
+            AccentRed    = { 248, 113, 113, 255 };
+            AccentAmber  = { 251, 191, 36, 255 };
+            AccentPurple = { 192, 132, 252, 255 };
+
+            BtnPrimary     = { 34, 139, 76, 255 };
+            BtnPrimaryHov  = { 45, 168, 94, 255 };
+            BtnSecondary   = { 34, 43, 58, 255 };
+            BtnSecondaryHv = { 48, 60, 80, 255 };
+            BtnBlue        = { 37, 99, 235, 255 };
+            BtnBlueHov     = { 59, 130, 246, 255 };
+
+            DiffAddBg = { 20, 58, 39, 255 };
+            DiffDelBg = { 68, 28, 36, 255 };
+        }
+    }
+
+    inline void toggleTheme() {
+        applyTheme(!isLightMode);
+    }
 
     struct Fonts {
         Font ui{};
@@ -126,19 +195,27 @@ inline bool drawButton(
     bool hovered = CheckCollisionPointRec(mouse, rect);
     bool clicked = hovered && IsMouseButtonPressed(MOUSE_LEFT_BUTTON);
 
-    DrawRectangleRounded(rect, 0.35f, 10, hovered ? hoverColor : baseColor);
+    Color activeFill = hovered ? hoverColor : baseColor;
+    DrawRectangleRounded(rect, 0.35f, 10, activeFill);
     if (hovered) {
         DrawRectangleRoundedLinesEx(rect, 0.35f, 10, 1.0f, Theme::BorderFocus);
     }
 
+    float luma = 0.299f * activeFill.r + 0.587f * activeFill.g + 0.114f * activeFill.b;
+    Color labelColor = (luma > 155.0f) ? Color{ 15, 23, 42, 255 } : Color{ 248, 250, 252, 255 };
+
     float tw = measureUiText(label, fontSize, true);
     float tx = rect.x + (rect.width - tw) * 0.5f;
     float ty = rect.y + (rect.height - fontSize) * 0.5f;
-    drawUiBold(label, tx, ty, fontSize, Theme::TextPrimary);
+    drawUiBold(label, tx, ty, fontSize, labelColor);
     return clicked;
 }
 
-inline float drawBadge(float x, float y, const std::string& text, Color bgColor, Color textColor = Theme::BgCanvas) {
+inline float drawBadge(float x, float y, const std::string& text, Color bgColor, Color textColor = { 0, 0, 0, 0 }) {
+    if (textColor.a == 0) {
+        float luma = 0.299f * bgColor.r + 0.587f * bgColor.g + 0.114f * bgColor.b;
+        textColor = (luma > 150.0f) ? Color{ 15, 23, 42, 255 } : Color{ 248, 250, 252, 255 };
+    }
     float fontSize = 13.0f;
     float tw = measureUiText(text, fontSize, true);
     float w = tw + 16.0f;
