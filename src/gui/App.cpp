@@ -84,27 +84,22 @@ void App::createDemoRepository() {
         Repository demo(demoDir);
         demo.init();
 
-        // Commit 1: Initial base
         FsUtils::writeFile(demoDir / "README.md", "# MiniGit Studio Demo\nVersion 1.0\n");
         FsUtils::writeFile(demoDir / "src" / "app.cpp", "#include <iostream>\nint main() {\n    std::cout << \"v1\";\n}\n");
         demo.add(".");
         demo.commit("Initial commit (base snapshot)");
 
-        // Create feature branch
         demo.createBranch("feature");
 
-        // Commit 2 on main
         FsUtils::writeFile(demoDir / "README.md", "# MiniGit Studio Demo\nVersion 1.1\nAdded main docs.\n");
         demo.add(".");
         demo.commit("Update README on main");
 
-        // Commit 3 on feature
         demo.checkout("feature");
         FsUtils::writeFile(demoDir / "src" / "helper.cpp", "// Helper module\nint add(int a, int b) { return a + b; }\n");
         demo.add(".");
         demo.commit("Add helper.cpp on feature");
 
-        // Switch back to main and leave an unstaged edit so LCS Diff works immediately!
         demo.checkout("main");
         FsUtils::writeFile(demoDir / "src" / "app.cpp",
             "#include <iostream>\nint main() {\n    std::cout << \"v2 - live LCS diff!\";\n    return 0;\n}\n");
@@ -115,31 +110,31 @@ void App::createDemoRepository() {
         if (!diffs.empty()) {
             inspectorView_.setDiff(diffs[0]);
         }
-        setToast("Demo repo created! Try clicking 'Merge' next to 'feature' to see LCA + 3-way merge!", Theme::AccentGreen);
+        setToast("Demo repo created! Click 'Merge' next to 'feature' to see LCA + 3-way merge!", Theme::AccentGreen);
     } catch (const std::exception& ex) {
         setToast(std::string("Demo error: ") + ex.what(), Theme::AccentRed);
     }
 }
 
 void App::drawTopBar(int screenW) {
-    DrawRectangle(0, 0, screenW, 54, Theme::BgPanel);
-    DrawLineEx({ 0, 54 }, { static_cast<float>(screenW), 54 }, 1.0f, Theme::Border);
+    Rectangle bar = { 12.0f, 10.0f, static_cast<float>(screenW) - 24.0f, 54.0f };
+    drawCard(bar, Theme::BgCard);
 
-    DrawCircle(24, 27, 8, Theme::AccentGreen);
-    DrawText("MiniGit Studio", 40, 17, 20, Theme::TextPrimary);
+    DrawCircle(34, 37, 7, Theme::AccentGreen);
+    drawUiBold("MiniGit Studio", 50.0f, 25.0f, 22.0f, Theme::TextPrimary);
 
-    float inputX = 200.0f;
-    float inputW = std::max(180.0f, static_cast<float>(screenW) - 670.0f);
-    if (drawTextInput({ inputX, 12.0f, inputW, 30.0f }, repoPathInput_, "Repository folder path...", repoPathFocused_, 240)) {
+    float inputX = 220.0f;
+    float inputW = std::max(180.0f, static_cast<float>(screenW) - 745.0f);
+    if (drawTextInput({ inputX, 20.0f, inputW, 34.0f }, repoPathInput_, "Repository folder path...", repoPathFocused_, 240)) {
         openRepo(repoPathInput_);
     }
 
-    float bx = inputX + inputW + 8.0f;
-    if (drawButton({ bx, 12.0f, 64.0f, 30.0f }, "Open", Theme::BtnSecondary, Theme::BtnSecondaryHv, 13)) {
+    float bx = inputX + inputW + 10.0f;
+    if (drawButton({ bx, 20.0f, 68.0f, 34.0f }, "Open", Theme::BtnSecondary, Theme::BtnSecondaryHv, 14.5f)) {
         openRepo(repoPathInput_);
     }
-    bx += 72.0f;
-    if (drawButton({ bx, 12.0f, 84.0f, 30.0f }, "Init Repo", Theme::BtnPrimary, Theme::BtnPrimaryHov, 13)) {
+    bx += 76.0f;
+    if (drawButton({ bx, 20.0f, 92.0f, 34.0f }, "Init Repo", Theme::BtnPrimary, Theme::BtnPrimaryHov, 14.5f)) {
         try {
             if (!repo_) repo_ = std::make_unique<Repository>(repoPathInput_);
             repo_->init();
@@ -149,38 +144,35 @@ void App::drawTopBar(int screenW) {
             setToast(std::string("Init failed: ") + ex.what(), Theme::AccentRed);
         }
     }
-    bx += 92.0f;
-    if (drawButton({ bx, 12.0f, 94.0f, 30.0f }, "Demo Repo", Theme::BtnBlue, Theme::BtnBlueHov, 13)) {
+    bx += 100.0f;
+    if (drawButton({ bx, 20.0f, 104.0f, 34.0f }, "Demo Repo", Theme::BtnBlue, Theme::BtnBlueHov, 14.5f)) {
         createDemoRepository();
     }
-    bx += 102.0f;
-    if (drawButton({ bx, 12.0f, 74.0f, 30.0f }, "Refresh", Theme::BtnSecondary, Theme::BtnSecondaryHv, 13)) {
+    bx += 112.0f;
+    if (drawButton({ bx, 20.0f, 80.0f, 34.0f }, "Refresh", Theme::BtnSecondary, Theme::BtnSecondaryHv, 14.5f)) {
         refreshState();
         setToast("Repository state refreshed.", Theme::AccentBlue);
     }
 
-    // Current Branch Pill on far right
     std::string branchLabel = (repo_ && repo_->isInitialized()) ? ("Branch: " + status_.branch) : "Not Initialized";
     Color pillColor = (repo_ && repo_->isInitialized()) ? Theme::AccentBlue : Theme::TextMuted;
-    drawBadge(static_cast<float>(screenW - MeasureText(branchLabel.c_str(), 12) - 24), 17.0f, branchLabel, pillColor);
+    float pillW = measureUiText(branchLabel, 13.0f, true) + 16.0f;
+    drawBadge(bar.x + bar.width - pillW - 14.0f, 26.0f, branchLabel, pillColor);
 }
 
 void App::drawLeftSidebar(Rectangle bounds) {
-    DrawRectangleRec(bounds, Theme::BgPanel);
-    DrawRectangleLinesEx(bounds, 1.0f, Theme::Border);
+    drawCard(bounds, Theme::BgCard);
 
-    DrawRectangle(static_cast<int>(bounds.x), static_cast<int>(bounds.y), static_cast<int>(bounds.width), 32, Theme::BgPanelAlt);
-    DrawLineEx({ bounds.x, bounds.y + 32 }, { bounds.x + bounds.width, bounds.y + 32 }, 1.0f, Theme::Border);
-    DrawText("WORKING TREE & STAGING", static_cast<int>(bounds.x + 12), static_cast<int>(bounds.y + 9), 13, Theme::TextMuted);
+    drawUiBold("Working Tree & Staging", bounds.x + 16.0f, bounds.y + 12.0f, 16.0f, Theme::TextPrimary);
+    DrawLineEx({ bounds.x + 14.0f, bounds.y + 40.0f }, { bounds.x + bounds.width - 14.0f, bounds.y + 40.0f }, 1.0f, Theme::Border);
 
-    // Reserve bottom 104px for Commit message box + Commit & Stage All buttons
-    float listH = std::max(40.0f, bounds.height - 32.0f - 108.0f);
-    Rectangle listRect = { bounds.x + 1.0f, bounds.y + 33.0f, bounds.width - 2.0f, listH };
+    float listH = std::max(40.0f, bounds.height - 42.0f - 116.0f);
+    Rectangle listRect = { bounds.x + 6.0f, bounds.y + 44.0f, bounds.width - 12.0f, listH };
 
     if (CheckCollisionPointRec(GetMousePosition(), listRect)) {
         float wheel = GetMouseWheelMove();
         if (std::fabs(wheel) > 0.001f) {
-            leftScrollY_ = std::max(0.0f, leftScrollY_ - wheel * 24.0f);
+            leftScrollY_ = std::max(0.0f, leftScrollY_ - wheel * 26.0f);
         }
     }
 
@@ -189,31 +181,30 @@ void App::drawLeftSidebar(Rectangle bounds) {
         std::max(1, static_cast<int>(listRect.width)), std::max(1, static_cast<int>(listRect.height))
     );
 
-    float y = listRect.y + 10.0f - leftScrollY_;
+    float y = listRect.y + 6.0f - leftScrollY_;
 
     if (!repo_ || !repo_->isInitialized()) {
-        DrawText("No active .mygit repo.", static_cast<int>(bounds.x + 14), static_cast<int>(y), 14, Theme::TextMuted);
+        drawUiText("No active .mygit repository.", bounds.x + 16.0f, y, 15.0f, Theme::TextMuted);
     } else if (status_.isClean()) {
-        DrawText("Working tree clean!", static_cast<int>(bounds.x + 14), static_cast<int>(y), 14, Theme::AccentGreen);
+        drawUiBold("Working tree clean!", bounds.x + 16.0f, y, 15.5f, Theme::AccentGreen);
     } else {
         auto drawSection = [&](const char* title, Color titleCol, const std::vector<std::string>& files, bool showStageBtn, bool showDiffOnClick) {
             if (files.empty()) return;
             std::string hdr = std::string(title) + " (" + std::to_string(files.size()) + ")";
-            DrawText(hdr.c_str(), static_cast<int>(bounds.x + 12), static_cast<int>(y), 13, titleCol);
-            y += 22.0f;
+            drawUiBold(hdr, bounds.x + 16.0f, y, 13.5f, titleCol);
+            y += 24.0f;
             for (const auto& f : files) {
-                Rectangle rowRect = { bounds.x + 8.0f, y, bounds.width - 16.0f, 24.0f };
+                Rectangle rowRect = { bounds.x + 10.0f, y, bounds.width - 20.0f, 30.0f };
                 bool hovered = CheckCollisionPointRec(GetMousePosition(), rowRect);
                 if (hovered) {
-                    DrawRectangleRounded(rowRect, 0.2f, 4, Theme::BgPanelAlt);
+                    DrawRectangleRounded(rowRect, 0.3f, 6, Theme::BgCardAlt);
                 }
 
                 std::string label = truncateText(f, showStageBtn ? 24 : 30);
-                DrawText(label.c_str(), static_cast<int>(bounds.x + 16), static_cast<int>(y + 5), 13, Theme::TextPrimary);
+                drawUiText(label, bounds.x + 18.0f, y + 7.0f, 15.0f, Theme::TextPrimary);
 
                 if (showDiffOnClick && hovered && IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-                    // Avoid triggering diff if clicking the Stage button on the right
-                    if (GetMousePosition().x < bounds.x + bounds.width - 42.0f) {
+                    if (GetMousePosition().x < bounds.x + bounds.width - 48.0f) {
                         try {
                             auto diffs = repo_->diffWorking(f);
                             if (!diffs.empty()) {
@@ -225,8 +216,8 @@ void App::drawLeftSidebar(Rectangle bounds) {
                 }
 
                 if (showStageBtn) {
-                    if (drawButton({ bounds.x + bounds.width - 36.0f, y + 2.0f, 26.0f, 20.0f }, "+",
-                                   Theme::BtnPrimary, Theme::BtnPrimaryHov, 13)) {
+                    if (drawButton({ bounds.x + bounds.width - 42.0f, y + 3.0f, 28.0f, 24.0f }, "+",
+                                   Theme::BtnPrimary, Theme::BtnPrimaryHov, 15.0f)) {
                         try {
                             repo_->add(f);
                             refreshState();
@@ -236,9 +227,9 @@ void App::drawLeftSidebar(Rectangle bounds) {
                         }
                     }
                 }
-                y += 26.0f;
+                y += 32.0f;
             }
-            y += 8.0f;
+            y += 10.0f;
         };
 
         drawSection("STAGED (NEW)", Theme::AccentGreen, status_.stagedNew, false, false);
@@ -251,18 +242,18 @@ void App::drawLeftSidebar(Rectangle bounds) {
 
     EndScissorMode();
 
-    // Bottom Commit Box
-    float bottomY = bounds.y + bounds.height - 106.0f;
-    DrawLineEx({ bounds.x, bottomY }, { bounds.x + bounds.width, bottomY }, 1.0f, Theme::Border);
+    // Bottom Commit Box inside card
+    float bottomY = bounds.y + bounds.height - 112.0f;
+    DrawLineEx({ bounds.x + 14.0f, bottomY }, { bounds.x + bounds.width - 14.0f, bottomY }, 1.0f, Theme::Border);
 
     bool enterCommit = drawTextInput(
-        { bounds.x + 10.0f, bottomY + 10.0f, bounds.width - 20.0f, 30.0f },
-        commitMsgInput_, "Commit message...", commitMsgFocused_, 100
+        { bounds.x + 14.0f, bottomY + 12.0f, bounds.width - 28.0f, 34.0f },
+        commitMsgInput_, "Write a commit message...", commitMsgFocused_, 100
     );
 
-    float halfW = (bounds.width - 28.0f) * 0.5f;
-    if (drawButton({ bounds.x + 10.0f, bottomY + 50.0f, halfW, 32.0f }, "Stage All",
-                   Theme::BtnSecondary, Theme::BtnSecondaryHv, 13)) {
+    float halfW = (bounds.width - 38.0f) * 0.5f;
+    if (drawButton({ bounds.x + 14.0f, bottomY + 56.0f, halfW, 36.0f }, "Stage All",
+                   Theme::BtnSecondary, Theme::BtnSecondaryHv, 14.5f)) {
         try {
             if (repo_ && repo_->isInitialized()) {
                 auto staged = repo_->add(".");
@@ -274,8 +265,8 @@ void App::drawLeftSidebar(Rectangle bounds) {
         }
     }
 
-    bool clickCommit = drawButton({ bounds.x + 18.0f + halfW, bottomY + 50.0f, halfW, 32.0f }, "Commit",
-                                  Theme::BtnPrimary, Theme::BtnPrimaryHov, 13);
+    bool clickCommit = drawButton({ bounds.x + 24.0f + halfW, bottomY + 56.0f, halfW, 36.0f }, "Commit",
+                                  Theme::BtnPrimary, Theme::BtnPrimaryHov, 14.5f);
     if (clickCommit || enterCommit) {
         try {
             if (repo_ && repo_->isInitialized()) {
@@ -294,28 +285,25 @@ void App::drawLeftSidebar(Rectangle bounds) {
 }
 
 void App::drawRightPanel(Rectangle bounds) {
-    DrawRectangleRec(bounds, Theme::BgPanel);
-    DrawRectangleLinesEx(bounds, 1.0f, Theme::Border);
+    drawCard(bounds, Theme::BgCard);
 
-    DrawRectangle(static_cast<int>(bounds.x), static_cast<int>(bounds.y), static_cast<int>(bounds.width), 32, Theme::BgPanelAlt);
-    DrawLineEx({ bounds.x, bounds.y + 32 }, { bounds.x + bounds.width, bounds.y + 32 }, 1.0f, Theme::Border);
-    DrawText("COMMIT & BRANCHES", static_cast<int>(bounds.x + 12), static_cast<int>(bounds.y + 9), 13, Theme::TextMuted);
+    drawUiBold("Commit & Branches", bounds.x + 16.0f, bounds.y + 12.0f, 16.0f, Theme::TextPrimary);
+    DrawLineEx({ bounds.x + 14.0f, bounds.y + 40.0f }, { bounds.x + bounds.width - 14.0f, bounds.y + 40.0f }, 1.0f, Theme::Border);
 
-    float y = bounds.y + 42.0f;
-    float x = bounds.x + 12.0f;
-    float innerW = bounds.width - 24.0f;
+    float y = bounds.y + 52.0f;
+    float x = bounds.x + 16.0f;
+    float innerW = bounds.width - 32.0f;
 
-    // 1. Selected Commit Details
-    DrawText("SELECTED COMMIT", static_cast<int>(x), static_cast<int>(y), 12, Theme::AccentBlue);
-    y += 20.0f;
+    drawUiBold("SELECTED COMMIT", x, y, 13.0f, Theme::AccentBlue);
+    y += 22.0f;
 
     if (repo_ && repo_->isInitialized() && !selectedCommitHash_.empty()) {
         try {
             Commit c = repo_->dag().getCommit(selectedCommitHash_);
-            DrawText(("Hash:  " + shortHash(c.hash, 12)).c_str(), static_cast<int>(x), static_cast<int>(y), 13, Theme::TextPrimary);
-            y += 18.0f;
-            DrawText(("Tree:  " + shortHash(c.treeHash, 12)).c_str(), static_cast<int>(x), static_cast<int>(y), 13, Theme::TextMuted);
-            y += 18.0f;
+            drawMonoText("Hash: " + shortHash(c.hash, 12), x, y, 14.5f, Theme::TextPrimary);
+            y += 20.0f;
+            drawMonoText("Tree: " + shortHash(c.treeHash, 12), x, y, 14.0f, Theme::TextMuted);
+            y += 20.0f;
             std::string pStr = "Parents: ";
             if (c.parents.empty()) pStr += "(root)";
             else {
@@ -324,43 +312,41 @@ void App::drawRightPanel(Rectangle bounds) {
                     pStr += shortHash(c.parents[i], 7);
                 }
             }
-            DrawText(pStr.c_str(), static_cast<int>(x), static_cast<int>(y), 13, Theme::TextMuted);
-            y += 18.0f;
-            DrawText(("Date:  " + c.timestamp).c_str(), static_cast<int>(x), static_cast<int>(y), 12, Theme::TextMuted);
+            drawMonoText(pStr, x, y, 13.5f, Theme::TextMuted);
             y += 20.0f;
-            DrawText(truncateText(c.message, 30).c_str(), static_cast<int>(x), static_cast<int>(y), 13, Theme::TextPrimary);
-            y += 26.0f;
+            drawUiText(c.timestamp, x, y, 13.5f, Theme::TextMuted);
+            y += 22.0f;
+            drawUiText(truncateText(c.message, 30), x, y, 15.0f, Theme::TextPrimary);
+            y += 30.0f;
 
-            if (drawButton({ x, y, innerW, 28.0f }, "Checkout Commit", Theme::BtnSecondary, Theme::BtnSecondaryHv, 13)) {
+            if (drawButton({ x, y, innerW, 32.0f }, "Checkout Commit", Theme::BtnSecondary, Theme::BtnSecondaryHv, 14.0f)) {
                 repo_->checkout(c.hash);
                 refreshState();
                 setToast("Checked out " + shortHash(c.hash, 8) + " (detached HEAD)", Theme::AccentAmber);
             }
-            y += 34.0f;
-            if (drawButton({ x, y, innerW, 26.0f }, "Inspect Merkle Tree", Theme::BtnBlue, Theme::BtnBlueHov, 13)) {
+            y += 38.0f;
+            if (drawButton({ x, y, innerW, 32.0f }, "Inspect Merkle Tree", Theme::BtnBlue, Theme::BtnBlueHov, 14.0f)) {
                 loadSelectedCommitMerkle();
                 inspectorView_.setActiveTab(1);
             }
-            y += 36.0f;
+            y += 42.0f;
         } catch (...) {
-            DrawText("Commit unavailable.", static_cast<int>(x), static_cast<int>(y), 13, Theme::TextMuted);
-            y += 24.0f;
+            drawUiText("Commit unavailable.", x, y, 14.5f, Theme::TextMuted);
+            y += 26.0f;
         }
     } else {
-        DrawText("Click a node in the DAG.", static_cast<int>(x), static_cast<int>(y), 13, Theme::TextMuted);
-        y += 28.0f;
+        drawUiText("Click any node in the graph.", x, y, 14.5f, Theme::TextMuted);
+        y += 30.0f;
     }
 
-    // Divider
-    DrawLineEx({ bounds.x, y }, { bounds.x + bounds.width, y }, 1.0f, Theme::Border);
-    y += 12.0f;
+    DrawLineEx({ bounds.x + 14.0f, y }, { bounds.x + bounds.width - 14.0f, y }, 1.0f, Theme::Border);
+    y += 14.0f;
 
-    // 2. Branch & Merge Controls
-    DrawText("BRANCHES & 3-WAY MERGE", static_cast<int>(x), static_cast<int>(y), 12, Theme::AccentPurple);
-    y += 20.0f;
+    drawUiBold("BRANCHES & 3-WAY MERGE", x, y, 13.0f, Theme::AccentPurple);
+    y += 24.0f;
 
-    bool enterBranch = drawTextInput({ x, y, innerW - 68.0f, 28.0f }, newBranchInput_, "New branch...", newBranchFocused_, 32);
-    bool clickCreate = drawButton({ x + innerW - 62.0f, y, 62.0f, 28.0f }, "Create", Theme::BtnPrimary, Theme::BtnPrimaryHov, 12);
+    bool enterBranch = drawTextInput({ x, y, innerW - 76.0f, 32.0f }, newBranchInput_, "New branch...", newBranchFocused_, 32);
+    bool clickCreate = drawButton({ x + innerW - 68.0f, y, 68.0f, 32.0f }, "Create", Theme::BtnPrimary, Theme::BtnPrimaryHov, 13.5f);
     if ((clickCreate || enterBranch) && !newBranchInput_.empty()) {
         try {
             if (repo_ && repo_->isInitialized()) {
@@ -373,19 +359,19 @@ void App::drawRightPanel(Rectangle bounds) {
             setToast(std::string("Branch error: ") + ex.what(), Theme::AccentRed);
         }
     }
-    y += 38.0f;
+    y += 44.0f;
 
     if (repo_ && repo_->isInitialized()) {
         std::string currBranch = repo_->dag().currentBranch();
         for (const auto& b : branches_) {
-            if (y + 28.0f > bounds.y + bounds.height - 6.0f) break;
+            if (y + 32.0f > bounds.y + bounds.height - 10.0f) break;
             bool isCurr = (b == currBranch);
 
-            DrawText((isCurr ? "* " + b : "  " + b).c_str(), static_cast<int>(x), static_cast<int>(y + 5), 13,
-                     isCurr ? Theme::AccentGreen : Theme::TextPrimary);
-
-            if (!isCurr) {
-                if (drawButton({ x + innerW - 112.0f, y, 52.0f, 24.0f }, "Switch", Theme::BtnSecondary, Theme::BtnSecondaryHv, 12)) {
+            if (isCurr) {
+                drawUiBold("* " + b, x, y + 6.0f, 15.0f, Theme::AccentGreen);
+            } else {
+                drawUiText("  " + b, x, y + 6.0f, 15.0f, Theme::TextPrimary);
+                if (drawButton({ x + innerW - 122.0f, y, 58.0f, 28.0f }, "Switch", Theme::BtnSecondary, Theme::BtnSecondaryHv, 13.0f)) {
                     try {
                         std::string h = repo_->checkout(b);
                         selectedCommitHash_ = h;
@@ -396,7 +382,7 @@ void App::drawRightPanel(Rectangle bounds) {
                         setToast(std::string("Checkout error: ") + ex.what(), Theme::AccentRed);
                     }
                 }
-                if (drawButton({ x + innerW - 54.0f, y, 54.0f, 24.0f }, "Merge", Theme::BtnBlue, Theme::BtnBlueHov, 12)) {
+                if (drawButton({ x + innerW - 58.0f, y, 58.0f, 28.0f }, "Merge", Theme::BtnBlue, Theme::BtnBlueHov, 13.0f)) {
                     try {
                         MergeResult res = repo_->merge(b);
                         highlightedLcaHash_ = res.lcaHash;
@@ -417,60 +403,63 @@ void App::drawRightPanel(Rectangle bounds) {
                     }
                 }
             }
-            y += 30.0f;
+            y += 36.0f;
         }
     }
 }
 
 void App::drawStatusBar(int screenW, int screenH) {
-    float barY = static_cast<float>(screenH - 28);
-    DrawRectangle(0, static_cast<int>(barY), screenW, 28, Theme::BgPanelAlt);
+    float barY = static_cast<float>(screenH - 34);
+    DrawRectangle(0, static_cast<int>(barY), screenW, 34, Theme::BgCard);
     DrawLineEx({ 0, barY }, { static_cast<float>(screenW), barY }, 1.0f, Theme::Border);
 
-    DrawCircle(16, static_cast<int>(barY + 14), 5, toastColor_);
-    DrawText(truncateText(toastMessage_, 95).c_str(), 28, static_cast<int>(barY + 7), 13, Theme::TextPrimary);
+    DrawCircle(20, static_cast<int>(barY + 17), 5, toastColor_);
+    drawUiText(truncateText(toastMessage_, 105), 34.0f, barY + 9.0f, 14.5f, Theme::TextPrimary);
 
     std::string stats = "Commits: " + std::to_string(dagView_.commitCount()) +
-                        "  |  Branches: " + std::to_string(branches_.size());
-    int sw = MeasureText(stats.c_str(), 13);
-    DrawText(stats.c_str(), screenW - sw - 14, static_cast<int>(barY + 7), 13, Theme::TextMuted);
+                        "   |   Branches: " + std::to_string(branches_.size());
+    float sw = measureUiText(stats, 14.0f, false);
+    drawUiText(stats, static_cast<float>(screenW) - sw - 18.0f, barY + 9.0f, 14.0f, Theme::TextMuted);
 }
 
 void App::run() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-    InitWindow(1280, 800, "MiniGit Studio - Visual Version Control (C++17 + Raylib)");
+    InitWindow(1360, 840, "MiniGit Studio - Visual Version Control");
     SetTargetFPS(60);
+    Theme::loadFonts();
 
     while (!WindowShouldClose()) {
         const int w = GetScreenWidth();
         const int h = GetScreenHeight();
 
-        const float topH = 54.0f;
-        const float statusH = 28.0f;
-        const float bottomH = std::max(170.0f, static_cast<float>(h) * 0.27f);
-        const float mainH = std::max(200.0f, static_cast<float>(h) - topH - bottomH - statusH);
+        const float gap = 12.0f;
+        const float topEnd = 64.0f + gap;
+        const float statusH = 34.0f;
+        const float bottomH = std::max(185.0f, static_cast<float>(h) * 0.27f);
+        const float mainH = std::max(220.0f, static_cast<float>(h) - topEnd - bottomH - gap - statusH - gap);
 
-        const float leftW = 285.0f;
-        const float rightW = 270.0f;
-        const float centerW = std::max(260.0f, static_cast<float>(w) - leftW - rightW);
+        const float leftW = 305.0f;
+        const float rightW = 295.0f;
+        const float centerW = std::max(280.0f, static_cast<float>(w) - leftW - rightW - gap * 4.0f);
 
         BeginDrawing();
         ClearBackground(Theme::BgCanvas);
 
         drawTopBar(w);
-        drawLeftSidebar({ 0.0f, topH, leftW, mainH });
+        drawLeftSidebar({ gap, topEnd, leftW, mainH });
 
-        if (dagView_.draw({ leftW, topH, centerW, mainH }, selectedCommitHash_, highlightedLcaHash_)) {
+        if (dagView_.draw({ gap * 2.0f + leftW, topEnd, centerW, mainH }, selectedCommitHash_, highlightedLcaHash_)) {
             loadSelectedCommitMerkle();
         }
 
-        drawRightPanel({ leftW + centerW, topH, rightW, mainH });
-        inspectorView_.draw({ 0.0f, topH + mainH, static_cast<float>(w), bottomH });
+        drawRightPanel({ gap * 3.0f + leftW + centerW, topEnd, rightW, mainH });
+        inspectorView_.draw({ gap, topEnd + mainH + gap, static_cast<float>(w) - gap * 2.0f, bottomH });
         drawStatusBar(w, h);
 
         EndDrawing();
     }
 
+    Theme::unloadFonts();
     CloseWindow();
 }
 

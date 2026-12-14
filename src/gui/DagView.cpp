@@ -30,28 +30,22 @@ void DagView::rebuild(const Repository& repo) {
         return;
     }
 
-    // Sort commits newest-first by timestamp (and hash tie-breaker) so top row = newest
     std::sort(commits.begin(), commits.end(), [](const Commit& a, const Commit& b) {
         if (a.timestamp != b.timestamp) return a.timestamp > b.timestamp;
         return a.hash > b.hash;
     });
 
-    // Map commitHash -> branches pointing to it
     HashTable<std::string, std::vector<std::string>> branchMap;
     const auto branches = repo.dag().listBranches();
     for (const auto& b : branches) {
         std::string tip = repo.dag().getBranchCommit(b);
         if (!tip.empty()) {
             auto* list = branchMap.get(tip);
-            if (list) {
-                list->push_back(b);
-            } else {
-                branchMap.insert(tip, std::vector<std::string>{b});
-            }
+            if (list) list->push_back(b);
+            else branchMap.insert(tip, std::vector<std::string>{b});
         }
     }
 
-    // Assign lane indices: follow main branch on lane 0, secondary branches on lanes 1, 2, ...
     HashTable<std::string, int> laneOf;
     std::string mainTip = repo.dag().getBranchCommit("main");
     if (!mainTip.empty()) {
@@ -61,9 +55,7 @@ void DagView::rebuild(const Repository& repo) {
             try {
                 Commit c = repo.dag().getCommit(curr);
                 curr = c.parents.empty() ? "" : c.parents[0];
-            } catch (...) {
-                break;
-            }
+            } catch (...) { break; }
         }
     }
 
@@ -78,16 +70,14 @@ void DagView::rebuild(const Repository& repo) {
             try {
                 Commit c = repo.dag().getCommit(curr);
                 curr = c.parents.empty() ? "" : c.parents[0];
-            } catch (...) {
-                break;
-            }
+            } catch (...) { break; }
         }
         if (assignedAny) ++nextLane;
     }
 
     const std::string headHash = repo.dag().headCommitHash();
-    const float rowSpacing = 68.0f;
-    const float colSpacing = 74.0f;
+    const float rowSpacing = 78.0f;
+    const float colSpacing = 82.0f;
 
     for (std::size_t i = 0; i < commits.size(); ++i) {
         DagNodeVisual nv;
@@ -110,25 +100,22 @@ bool DagView::draw(
     std::string& selectedCommitHash,
     const std::string& highlightedLcaHash
 ) {
-    DrawRectangleRec(bounds, Theme::BgCanvas);
-    DrawRectangleLinesEx(bounds, 1.0f, Theme::Border);
+    drawCard(bounds, Theme::BgCard);
 
-    // Header strip inside canvas
-    Rectangle headerRect = { bounds.x, bounds.y, bounds.width, 32.0f };
-    DrawRectangleRec(headerRect, Theme::BgPanel);
-    DrawLineEx({ bounds.x, bounds.y + 32.0f }, { bounds.x + bounds.width, bounds.y + 32.0f }, 1.0f, Theme::Border);
-    DrawText("COMMIT DAG VISUALIZER  (Drag to Pan | Scroll to Zoom | Click Node to Inspect)",
-             static_cast<int>(bounds.x + 12), static_cast<int>(bounds.y + 9), 13, Theme::TextMuted);
+    // Soft Card Header
+    drawUiBold("Commit Graph (DAG)", bounds.x + 18.0f, bounds.y + 12.0f, 16.0f, Theme::TextPrimary);
+    drawUiText("Drag to pan  |  Scroll to zoom  |  Click any commit to inspect",
+               bounds.x + 185.0f, bounds.y + 14.0f, 13.5f, Theme::TextMuted);
+    DrawLineEx({ bounds.x + 14.0f, bounds.y + 40.0f }, { bounds.x + bounds.width - 14.0f, bounds.y + 40.0f }, 1.0f, Theme::Border);
 
-    Rectangle canvasRect = { bounds.x, bounds.y + 32.0f, bounds.width, bounds.height - 32.0f };
+    Rectangle canvasRect = { bounds.x + 4.0f, bounds.y + 42.0f, bounds.width - 8.0f, bounds.height - 46.0f };
     Vector2 mouse = GetMousePosition();
     bool mouseInCanvas = CheckCollisionPointRec(mouse, canvasRect);
 
-    // Handle pan & zoom
     if (mouseInCanvas) {
         float wheel = GetMouseWheelMove();
         if (std::fabs(wheel) > 0.001f) {
-            zoom_ = std::clamp(zoom_ + wheel * 0.1f, 0.55f, 1.8f);
+            zoom_ = std::clamp(zoom_ + wheel * 0.1f, 0.6f, 1.7f);
         }
         if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
             dragging_ = true;
@@ -148,20 +135,27 @@ bool DagView::draw(
     }
 
     BeginScissorMode(
-        static_cast<int>(canvasRect.x + 1),
-        static_cast<int>(canvasRect.y + 1),
-        std::max(1, static_cast<int>(canvasRect.width - 2)),
-        std::max(1, static_cast<int>(canvasRect.height - 2))
+        static_cast<int>(canvasRect.x),
+        static_cast<int>(canvasRect.y),
+        std::max(1, static_cast<int>(canvasRect.width)),
+        std::max(1, static_cast<int>(canvasRect.height))
     );
 
+    // Subtle dot grid so the canvas feels like a modern graph editor
+    const int gridStep = 28;
+    for (int gx = static_cast<int>(canvasRect.x) + 14; gx < static_cast<int>(canvasRect.x + canvasRect.width); gx += gridStep) {
+        for (int gy = static_cast<int>(canvasRect.y) + 14; gy < static_cast<int>(canvasRect.y + canvasRect.height); gy += gridStep) {
+            DrawPixel(gx, gy, { 42, 54, 72, 160 });
+        }
+    }
+
     if (nodes_.empty()) {
-        DrawText("No commits yet. Initialize a repo, stage files, and make your first commit!",
-                 static_cast<int>(canvasRect.x + 28), static_cast<int>(canvasRect.y + 36), 16, Theme::TextMuted);
+        drawUiText("No commits yet. Click 'Demo Repo' in the top bar for an instant interactive repo!",
+                   canvasRect.x + 28.0f, canvasRect.y + 36.0f, 16.0f, Theme::TextMuted);
         EndScissorMode();
         return false;
     }
 
-    // Map commitHash -> screen position for edge drawing
     HashTable<std::string, Vector2> posMap;
     for (const auto& nv : nodes_) {
         Vector2 screenPos = {
@@ -171,7 +165,7 @@ bool DagView::draw(
         posMap.insert(nv.commit.hash, screenPos);
     }
 
-    // 1. Draw parent edges (including 2-parent merge curves)
+    // 1. Parent & merge edges
     for (const auto& nv : nodes_) {
         const Vector2* fromPos = posMap.get(nv.commit.hash);
         if (!fromPos) continue;
@@ -180,22 +174,21 @@ bool DagView::draw(
             if (!toPos) continue;
 
             Color edgeColor = (pIdx == 0) ? laneColor(nv.lane) : Theme::AccentPurple;
-            edgeColor.a = 190;
+            edgeColor.a = 185;
 
             if (std::fabs(fromPos->x - toPos->x) < 2.0f) {
-                DrawLineEx(*fromPos, *toPos, 2.5f * zoom_, edgeColor);
+                DrawLineEx(*fromPos, *toPos, 3.0f * zoom_, edgeColor);
             } else {
-                // Smooth cubic-style 2-segment curve for branch/merge edges
                 Vector2 mid = { toPos->x, (fromPos->y + toPos->y) * 0.5f };
-                DrawLineBezier(*fromPos, mid, 2.5f * zoom_, edgeColor);
-                DrawLineBezier(mid, *toPos, 2.5f * zoom_, edgeColor);
+                DrawLineBezier(*fromPos, mid, 3.0f * zoom_, edgeColor);
+                DrawLineBezier(mid, *toPos, 3.0f * zoom_, edgeColor);
             }
         }
     }
 
-    // 2. Draw commit nodes, badges, and commit messages
+    // 2. Commit nodes + soft floating pill labels
     bool selectionChanged = false;
-    const float radius = 12.0f * zoom_;
+    const float radius = 13.0f * zoom_;
 
     for (const auto& nv : nodes_) {
         const Vector2* posPtr = posMap.get(nv.commit.hash);
@@ -206,55 +199,54 @@ bool DagView::draw(
         bool isLca = (!highlightedLcaHash.empty() && nv.commit.hash == highlightedLcaHash);
         Color nodeColor = laneColor(nv.lane);
 
-        // Selection or LCA outer ring
+        Rectangle rowPill = { pos.x + radius + 10.0f, pos.y - 20.0f, 430.0f, 40.0f };
+        bool rowHovered = mouseInCanvas && CheckCollisionPointRec(mouse, { pos.x - radius - 6.0f, pos.y - 20.0f, 460.0f, 40.0f });
+
+        if (isSelected || rowHovered) {
+            DrawRectangleRounded(rowPill, 0.35f, 8, isSelected ? Theme::BgCardAlt : Color{ 27, 35, 48, 130 });
+            if (isSelected) {
+                DrawRectangleRoundedLinesEx(rowPill, 0.35f, 8, 1.0f, Theme::BorderFocus);
+            }
+        }
+
         if (isLca) {
+            DrawCircleV(pos, radius + 8.0f, { 251, 191, 36, 50 });
             DrawCircleLinesV(pos, radius + 6.0f, Theme::AccentAmber);
-            DrawCircleLinesV(pos, radius + 5.0f, Theme::AccentAmber);
         }
         if (isSelected) {
-            DrawCircleV(pos, radius + 4.0f, { 88, 166, 255, 80 });
+            DrawCircleV(pos, radius + 5.0f, { 96, 165, 250, 75 });
         }
 
         DrawCircleV(pos, radius, nodeColor);
-        DrawCircleLinesV(pos, radius, Theme::BgCanvas);
+        DrawCircleLinesV(pos, radius, Theme::BgCard);
 
-        // Inner dot for 2-parent merge commits
         if (nv.commit.parents.size() >= 2) {
-            DrawCircleV(pos, radius * 0.42f, Theme::BgCanvas);
+            DrawCircleV(pos, radius * 0.44f, Theme::BgCard);
         }
 
-        // Click detection on node or label row
-        Rectangle hitRect = { pos.x - radius - 4.0f, pos.y - radius - 4.0f, 340.0f, radius * 2.0f + 8.0f };
-        if (mouseInCanvas && IsMouseButtonPressed(MOUSE_LEFT_BUTTON) &&
-            CheckCollisionPointRec(mouse, hitRect)) {
+        if (rowHovered && IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
             selectedCommitHash = nv.commit.hash;
             selectionChanged = true;
         }
 
-        // Draw short hash + badges + commit message to the right of the node
-        float cursorX = pos.x + radius + 12.0f;
-        float textY = pos.y - 8.0f;
-
+        // Smooth Consolas hash + pills + Segoe UI commit message
+        float cursorX = pos.x + radius + 20.0f;
         std::string sh = shortHash(nv.commit.hash, 8);
-        DrawText(sh.c_str(), static_cast<int>(cursorX), static_cast<int>(textY), 14, Theme::AccentBlue);
-        cursorX += static_cast<float>(MeasureText(sh.c_str(), 14) + 10);
+        drawMonoText(sh, cursorX, pos.y - 8.5f, 15.0f, Theme::AccentBlue);
+        cursorX += measureMonoText(sh, 15.0f) + 12.0f;
 
         if (nv.isHead) {
-            drawBadge(cursorX, pos.y - 10.0f, "HEAD", Theme::AccentGreen);
-            cursorX += static_cast<float>(MeasureText("HEAD", 12) + 18);
+            cursorX += drawBadge(cursorX, pos.y - 11.0f, "HEAD", Theme::AccentGreen) + 8.0f;
         }
         for (const auto& b : nv.branches) {
-            drawBadge(cursorX, pos.y - 10.0f, b, Theme::AccentBlue);
-            cursorX += static_cast<float>(MeasureText(b.c_str(), 12) + 18);
+            cursorX += drawBadge(cursorX, pos.y - 11.0f, b, Theme::AccentBlue) + 8.0f;
         }
         if (isLca) {
-            drawBadge(cursorX, pos.y - 10.0f, "LCA", Theme::AccentAmber);
-            cursorX += static_cast<float>(MeasureText("LCA", 12) + 18);
+            cursorX += drawBadge(cursorX, pos.y - 11.0f, "LCA", Theme::AccentAmber) + 8.0f;
         }
 
-        std::string msg = truncateText(nv.commit.message, 42);
-        DrawText(msg.c_str(), static_cast<int>(cursorX), static_cast<int>(textY), 14,
-                 isSelected ? Theme::TextPrimary : Theme::TextMuted);
+        std::string msg = truncateText(nv.commit.message, 38);
+        drawUiText(msg, cursorX, pos.y - 8.5f, 15.5f, isSelected ? Theme::TextPrimary : Theme::TextMuted);
     }
 
     EndScissorMode();
