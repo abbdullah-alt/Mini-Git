@@ -1,4 +1,4 @@
-# Generates MiniGit_Documentation.docx using pure .NET OpenXML (zero external dependencies).
+﻿# Generates MiniGit_Documentation.docx using pure .NET OpenXML (zero external dependencies).
 # Re-run this script whenever a phase/step or Q&A is added so the Word doc stays accurate and clean.
 
 $ErrorActionPreference = 'Stop'
@@ -240,11 +240,15 @@ Add-Bullet "4.1 DP LCS Diff Engine (Diff.hpp / Diff.cpp): " "Builds an O(m*n) su
 Add-Bullet "4.2 Branch & 3-Way Merge (Repository.hpp / Repository.cpp): " "Supports branch creation/listing, already-up-to-date and fast-forward detection via isAncestor(), and full 3-way merge using base (LCA), ours (HEAD), and theirs (<branch>) with automatic conflict markers and 2-parent merge commits."
 Add-Bullet "4.3 CLI & Verification (src/cli/main.cpp): " "Wired branch, merge, and diff (both working-tree and commit-to-commit) and verified clean 3-way merge, conflict 3-way merge, and LCS diff end-to-end."
 
-Add-H2 "Phase 5: Raylib Visual GUI (minigit_gui.exe) [NEXT]"
-Add-Paragraph "Builds a dark-themed interactive desktop Git client featuring a pan/zoom Commit DAG visualizer, one-click Staging & Commit sidebar, Branch/Merge controls (highlighting the LCA node), an LCS Diff viewer, and an expandable Merkle Tree hash inspector."
+Add-H2 "Phase 5: Raylib Visual GUI (minigit_gui.exe) [COMPLETED]"
+Add-Paragraph "Builds MiniGit Studio: a dark-themed interactive desktop Git client featuring a pan/zoom Commit DAG visualizer, one-click Staging & Commit sidebar, Branch/Merge controls (highlighting the LCA node in amber), a color-coded LCS Diff viewer, a Merkle Tree hash inspector, and a one-click 'Demo Repo' generator."
+Add-Bullet "5.1 Theme & Custom Widgets (include/gui/Theme.hpp): " "GitHub-Dark color palette and zero-dependency rounded buttons, badges, and focusable text input fields."
+Add-Bullet "5.2 Interactive Commit DAG Canvas (DagView.hpp / DagView.cpp): " "Layered multi-branch Commit DAG renderer with mouse-drag panning, scroll-wheel zooming, curved 2-parent merge edges, branch pills, HEAD badge, and amber LCA highlighting."
+Add-Bullet "5.3 Inspector Panel (InspectorView.hpp / InspectorView.cpp): " "Two-tab bottom panel showing color-coded DP LCS diffs (+ green / - red with line numbers) and the selected commit's N-ary Merkle Tree SHA-256 hashes."
+Add-Bullet "5.4 Main App Shell (App.hpp / App.cpp / src/gui/main.cpp): " "Connects Repository to all panels with live refresh, status bar toasts, and a one-click 'Demo Repo' button for instant course viva demonstrations."
 
-Add-H2 "Phase 6: Testing, Polish & Course Demo Prep [PLANNED]"
-Add-Paragraph "Adds an automated PowerShell test suite, optional stretch goals (log --graph, .gitignore, reset/revert), and final README/viva presentation materials."
+Add-H2 "Phase 6: Testing, Polish & Course Demo Prep [COMPLETED]"
+Add-Paragraph "Adds an automated 11-case PowerShell end-to-end test suite (tests/test_minigit.ps1 — 11/11 passed), comprehensive README.md with Big-O complexity table, and this living Word documentation."
 
 # --- Section 3: Phase 1 Deep Dive ---
 Add-H1 "3. Step-by-Step Walkthrough: What We Built So Far"
@@ -270,6 +274,11 @@ Add-Bullet "CLI Frontend (src/cli/main.cpp): " "Parses command-line arguments an
 Add-H2 "Phase 4 Implementation Details"
 Add-Bullet "Diff (include/core/Diff.hpp, src/core/Diff.cpp): " "Splits old and new files into lines, fills dp[i][j] bottom-up in O(m*n), and walks forward to emit FileDiff lines. diffCommits() skips identical files in O(1) by comparing blob hashes first."
 Add-Bullet "3-Way Merge Algorithm (Repository::merge): " "Uses CommitDAG::findLCA(ours, theirs) to locate the common ancestor snapshot, then compares (base, ours, theirs) for every file path: if only one side changed, takes that side; if both changed differently, inserts <<<<<<< / ======= / >>>>>>> conflict markers and records a 2-parent merge commit."
+
+Add-H2 "Phase 5 & 6 Implementation Details"
+Add-Bullet "MiniGit Studio GUI (minigit_gui.exe): " "Built on Raylib with custom immediate-mode widgets (no extra GUI library needed). Calls the exact same Repository class as minigit.exe, so every click executes real HashTable, MerkleTree, CommitDAG, and LCS Diff operations."
+Add-Bullet "Automated Verification (tests/test_minigit.ps1): " "Runs 11 end-to-end checks in an isolated temp directory covering init, status, add, commit, LCS diff, log, detached checkout, branch switch, fast-forward merge, clean 3-way merge, and conflict 3-way merge (11/11 passed)."
+Add-Bullet "Project Documentation (README.md & MiniGit_Documentation.docx): " "Complete build instructions, CLI/GUI walkthroughs, and Big-O complexity summary for course grading and viva."
 
 # --- Section 4: Questions, Answers & Best Practices ---
 Add-H1 "4. Questions, Answers & Design Decisions Log"
