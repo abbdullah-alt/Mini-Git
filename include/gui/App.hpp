@@ -27,9 +27,16 @@ private:
     std::string newBranchInput_;
     bool newBranchFocused_ = false;
 
+    std::string newTagInput_;
+    bool newTagFocused_ = false;
+
+    std::string dagSearchInput_;
+    bool dagSearchFocused_ = false;
+
     std::unique_ptr<Repository> repo_;
     StatusReport status_;
     std::vector<std::string> branches_;
+    std::size_t stashCount_ = 0;
 
     std::string selectedCommitHash_;
     std::string highlightedLcaHash_;

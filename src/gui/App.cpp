@@ -42,6 +42,7 @@ void App::refreshState() {
     if (!repo_ || !repo_->isInitialized()) {
         status_ = StatusReport{};
         branches_.clear();
+        stashCount_ = 0;
         dagView_.rebuild(*repo_);
         return;
     }
@@ -49,6 +50,7 @@ void App::refreshState() {
     try {
         status_ = repo_->status();
         branches_ = repo_->listBranches();
+        stashCount_ = repo_->listStashes().size();
         dagView_.rebuild(*repo_);
 
         if (selectedCommitHash_.empty() && !status_.headHash.empty()) {
@@ -88,6 +90,7 @@ void App::createDemoRepository() {
         FsUtils::writeFile(demoDir / "src" / "app.cpp", "#include <iostream>\nint main() {\n    std::cout << \"v1\";\n}\n");
         demo.add(".");
         demo.commit("Initial commit (base snapshot)");
+        demo.createTag("v1.0");
 
         demo.createBranch("feature");
 
@@ -124,8 +127,8 @@ void App::drawTopBar(int screenW) {
     drawUiBold("MiniGit Studio", 50.0f, 25.0f, 22.0f, Theme::TextPrimary);
 
     float inputX = 220.0f;
-    float inputW = std::max(180.0f, static_cast<float>(screenW) - 745.0f);
-    if (drawTextInput({ inputX, 20.0f, inputW, 34.0f }, repoPathInput_, "Repository folder path...", repoPathFocused_, 240)) {
+    float inputW = std::max(160.0f, static_cast<float>(screenW) - 825.0f);
+    if (drawTextInput({ inputX, 20.0f, inputW, 34.0f }, repoPathInput_, "Repository folder path (or drop folder)...", repoPathFocused_, 240)) {
         openRepo(repoPathInput_);
     }
 
@@ -149,9 +152,15 @@ void App::drawTopBar(int screenW) {
         createDemoRepository();
     }
     bx += 112.0f;
-    if (drawButton({ bx, 20.0f, 80.0f, 34.0f }, "Refresh", Theme::BtnSecondary, Theme::BtnSecondaryHv, 14.5f)) {
+    if (drawButton({ bx, 20.0f, 76.0f, 34.0f }, "Refresh", Theme::BtnSecondary, Theme::BtnSecondaryHv, 14.5f)) {
         refreshState();
         setToast("Repository state refreshed.", Theme::AccentBlue);
+    }
+    bx += 84.0f;
+    const char* themeLabel = Theme::isLightMode ? "Dark" : "Light";
+    if (drawButton({ bx, 20.0f, 68.0f, 34.0f }, themeLabel, Theme::BtnSecondary, Theme::BtnSecondaryHv, 14.0f)) {
+        Theme::toggleTheme();
+        setToast(Theme::isLightMode ? "Switched to Daylight Light theme." : "Switched to GitHub Dark theme.", Theme::AccentBlue);
     }
 
     std::string branchLabel = (repo_ && repo_->isInitialized()) ? ("Branch: " + status_.branch) : "Not Initialized";
@@ -166,7 +175,7 @@ void App::drawLeftSidebar(Rectangle bounds) {
     drawUiBold("Working Tree & Staging", bounds.x + 16.0f, bounds.y + 12.0f, 16.0f, Theme::TextPrimary);
     DrawLineEx({ bounds.x + 14.0f, bounds.y + 40.0f }, { bounds.x + bounds.width - 14.0f, bounds.y + 40.0f }, 1.0f, Theme::Border);
 
-    float listH = std::max(40.0f, bounds.height - 42.0f - 116.0f);
+    float listH = std::max(40.0f, bounds.height - 42.0f - 154.0f);
     Rectangle listRect = { bounds.x + 6.0f, bounds.y + 44.0f, bounds.width - 12.0f, listH };
 
     if (CheckCollisionPointRec(GetMousePosition(), listRect)) {
@@ -242,17 +251,45 @@ void App::drawLeftSidebar(Rectangle bounds) {
 
     EndScissorMode();
 
-    // Bottom Commit Box inside card
-    float bottomY = bounds.y + bounds.height - 112.0f;
+    // Bottom Stash + Commit Box inside card
+    float bottomY = bounds.y + bounds.height - 150.0f;
     DrawLineEx({ bounds.x + 14.0f, bottomY }, { bounds.x + bounds.width - 14.0f, bottomY }, 1.0f, Theme::Border);
 
+    float halfW = (bounds.width - 38.0f) * 0.5f;
+    if (drawButton({ bounds.x + 14.0f, bottomY + 10.0f, halfW, 30.0f }, "Stash Changes",
+                   Theme::BtnSecondary, Theme::BtnSecondaryHv, 13.5f)) {
+        try {
+            if (repo_ && repo_->isInitialized()) {
+                auto entry = repo_->stashPush();
+                inspectorView_.clearDiff();
+                refreshState();
+                setToast("Stashed working tree (" + shortHash(entry.treeHash, 8) + ").", Theme::AccentAmber);
+            }
+        } catch (const std::exception& ex) {
+            setToast(std::string("Stash: ") + ex.what(), Theme::AccentRed);
+        }
+    }
+
+    std::string popLabel = "Pop Stash (" + std::to_string(stashCount_) + ")";
+    if (drawButton({ bounds.x + 24.0f + halfW, bottomY + 10.0f, halfW, 30.0f }, popLabel.c_str(),
+                   Theme::BtnSecondary, Theme::BtnSecondaryHv, 13.5f)) {
+        try {
+            if (repo_ && repo_->isInitialized()) {
+                auto entry = repo_->stashPop();
+                refreshState();
+                setToast("Restored stash: " + entry.message, Theme::AccentGreen);
+            }
+        } catch (const std::exception& ex) {
+            setToast(std::string("Stash pop: ") + ex.what(), Theme::AccentRed);
+        }
+    }
+
     bool enterCommit = drawTextInput(
-        { bounds.x + 14.0f, bottomY + 12.0f, bounds.width - 28.0f, 34.0f },
+        { bounds.x + 14.0f, bottomY + 48.0f, bounds.width - 28.0f, 34.0f },
         commitMsgInput_, "Write a commit message...", commitMsgFocused_, 100
     );
 
-    float halfW = (bounds.width - 38.0f) * 0.5f;
-    if (drawButton({ bounds.x + 14.0f, bottomY + 56.0f, halfW, 36.0f }, "Stage All",
+    if (drawButton({ bounds.x + 14.0f, bottomY + 92.0f, halfW, 36.0f }, "Stage All",
                    Theme::BtnSecondary, Theme::BtnSecondaryHv, 14.5f)) {
         try {
             if (repo_ && repo_->isInitialized()) {
@@ -265,7 +302,7 @@ void App::drawLeftSidebar(Rectangle bounds) {
         }
     }
 
-    bool clickCommit = drawButton({ bounds.x + 24.0f + halfW, bottomY + 56.0f, halfW, 36.0f }, "Commit",
+    bool clickCommit = drawButton({ bounds.x + 24.0f + halfW, bottomY + 92.0f, halfW, 36.0f }, "Commit",
                                   Theme::BtnPrimary, Theme::BtnPrimaryHov, 14.5f);
     if (clickCommit || enterCommit) {
         try {
@@ -325,11 +362,25 @@ void App::drawRightPanel(Rectangle bounds) {
                 setToast("Checked out " + shortHash(c.hash, 8) + " (detached HEAD)", Theme::AccentAmber);
             }
             y += 38.0f;
-            if (drawButton({ x, y, innerW, 32.0f }, "Inspect Merkle Tree", Theme::BtnBlue, Theme::BtnBlueHov, 14.0f)) {
+            if (drawButton({ x, y, innerW, 30.0f }, "Inspect Merkle Tree", Theme::BtnBlue, Theme::BtnBlueHov, 14.0f)) {
                 loadSelectedCommitMerkle();
                 inspectorView_.setActiveTab(1);
             }
-            y += 42.0f;
+            y += 36.0f;
+
+            bool enterTag = drawTextInput({ x, y, innerW - 64.0f, 28.0f }, newTagInput_, "Tag (e.g. v1.1)...", newTagFocused_, 32);
+            bool clickTag = drawButton({ x + innerW - 56.0f, y, 56.0f, 28.0f }, "Tag", Theme::BtnSecondary, Theme::BtnSecondaryHv, 13.0f);
+            if ((clickTag || enterTag) && !newTagInput_.empty()) {
+                try {
+                    repo_->createTag(newTagInput_, c.hash);
+                    setToast("Tagged " + shortHash(c.hash, 8) + " as '" + newTagInput_ + "'", Theme::AccentAmber);
+                    newTagInput_.clear();
+                    refreshState();
+                } catch (const std::exception& ex) {
+                    setToast(std::string("Tag error: ") + ex.what(), Theme::AccentRed);
+                }
+            }
+            y += 38.0f;
         } catch (...) {
             drawUiText("Commit unavailable.", x, y, 14.5f, Theme::TextMuted);
             y += 26.0f;
@@ -429,6 +480,20 @@ void App::run() {
     Theme::loadFonts();
 
     while (!WindowShouldClose()) {
+        // Drag-and-drop folder (or file inside a repo) to open immediately
+        if (IsFileDropped()) {
+            FilePathList dropped = LoadDroppedFiles();
+            if (dropped.count > 0 && dropped.paths[0] != nullptr) {
+                std::filesystem::path droppedPath(dropped.paths[0]);
+                if (FsUtils::isFile(droppedPath) && droppedPath.has_parent_path()) {
+                    droppedPath = droppedPath.parent_path();
+                }
+                repoPathInput_ = droppedPath.string();
+                openRepo(repoPathInput_);
+            }
+            UnloadDroppedFiles(dropped);
+        }
+
         const int w = GetScreenWidth();
         const int h = GetScreenHeight();
 
@@ -448,7 +513,9 @@ void App::run() {
         drawTopBar(w);
         drawLeftSidebar({ gap, topEnd, leftW, mainH });
 
-        if (dagView_.draw({ gap * 2.0f + leftW, topEnd, centerW, mainH }, selectedCommitHash_, highlightedLcaHash_)) {
+        if (dagView_.draw({ gap * 2.0f + leftW, topEnd, centerW, mainH },
+                          selectedCommitHash_, highlightedLcaHash_,
+                          dagSearchInput_, dagSearchFocused_)) {
             loadSelectedCommitMerkle();
         }
 
