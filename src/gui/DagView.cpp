@@ -4,12 +4,40 @@
 #include "gui/Theme.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 
 namespace minigit::gui {
 
+namespace {
+
+bool containsCaseInsensitive(const std::string& haystack, const std::string& needle) {
+    if (needle.empty()) return true;
+    auto toLower = [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); };
+    std::string h = haystack;
+    std::string n = needle;
+    std::transform(h.begin(), h.end(), h.begin(), toLower);
+    std::transform(n.begin(), n.end(), n.begin(), toLower);
+    return h.find(n) != std::string::npos;
+}
+
+bool nodeMatchesSearch(const DagNodeVisual& nv, const std::string& query) {
+    if (query.empty()) return true;
+    if (containsCaseInsensitive(nv.commit.hash, query)) return true;
+    if (containsCaseInsensitive(nv.commit.message, query)) return true;
+    for (const auto& b : nv.branches) {
+        if (containsCaseInsensitive(b, query)) return true;
+    }
+    for (const auto& t : nv.tags) {
+        if (containsCaseInsensitive(t, query)) return true;
+    }
+    return false;
+}
+
+} // namespace
+
 Color DagView::laneColor(int lane) const {
-    static const Color palette[] = {
+    const Color palette[] = {
         Theme::AccentBlue,
         Theme::AccentGreen,
         Theme::AccentPurple,
@@ -44,6 +72,14 @@ void DagView::rebuild(const Repository& repo) {
             if (list) list->push_back(b);
             else branchMap.insert(tip, std::vector<std::string>{b});
         }
+    }
+
+    HashTable<std::string, std::vector<std::string>> tagMap;
+    const auto tags = repo.listTags();
+    for (const auto& t : tags) {
+        auto* list = tagMap.get(t.commitHash);
+        if (list) list->push_back(t.name);
+        else tagMap.insert(t.commitHash, std::vector<std::string>{t.name});
     }
 
     HashTable<std::string, int> laneOf;
@@ -90,6 +126,9 @@ void DagView::rebuild(const Repository& repo) {
         if (auto* blist = branchMap.get(nv.commit.hash)) {
             nv.branches = *blist;
         }
+        if (auto* tlist = tagMap.get(nv.commit.hash)) {
+            nv.tags = *tlist;
+        }
         nv.isHead = (nv.commit.hash == headHash);
         nodes_.push_back(std::move(nv));
     }
@@ -98,14 +137,22 @@ void DagView::rebuild(const Repository& repo) {
 bool DagView::draw(
     Rectangle bounds,
     std::string& selectedCommitHash,
-    const std::string& highlightedLcaHash
+    const std::string& highlightedLcaHash,
+    std::string& searchQuery,
+    bool& searchFocused
 ) {
     drawCard(bounds, Theme::BgCard);
 
-    // Soft Card Header
+    // Soft Card Header + Live Search Input
     drawUiBold("Commit Graph (DAG)", bounds.x + 18.0f, bounds.y + 12.0f, 16.0f, Theme::TextPrimary);
-    drawUiText("Drag to pan  |  Scroll to zoom  |  Click any commit to inspect",
-               bounds.x + 185.0f, bounds.y + 14.0f, 13.5f, Theme::TextMuted);
+    float searchW = std::min(220.0f, std::max(130.0f, bounds.width - 230.0f));
+    Rectangle searchRect = { bounds.x + bounds.width - searchW - 14.0f, bounds.y + 6.0f, searchW, 28.0f };
+    drawTextInput(searchRect, searchQuery, "Search hash, msg, tag...", searchFocused, 48);
+
+    if (bounds.width > 560.0f) {
+        drawUiText("Drag to pan  |  Scroll to zoom",
+                   bounds.x + 185.0f, bounds.y + 14.0f, 13.0f, Theme::TextMuted);
+    }
     DrawLineEx({ bounds.x + 14.0f, bounds.y + 40.0f }, { bounds.x + bounds.width - 14.0f, bounds.y + 40.0f }, 1.0f, Theme::Border);
 
     Rectangle canvasRect = { bounds.x + 4.0f, bounds.y + 42.0f, bounds.width - 8.0f, bounds.height - 46.0f };
@@ -145,7 +192,7 @@ bool DagView::draw(
     const int gridStep = 28;
     for (int gx = static_cast<int>(canvasRect.x) + 14; gx < static_cast<int>(canvasRect.x + canvasRect.width); gx += gridStep) {
         for (int gy = static_cast<int>(canvasRect.y) + 14; gy < static_cast<int>(canvasRect.y + canvasRect.height); gy += gridStep) {
-            DrawPixel(gx, gy, { 42, 54, 72, 160 });
+            DrawPixel(gx, gy, Theme::GridDot);
         }
     }
 
@@ -197,15 +244,22 @@ bool DagView::draw(
 
         bool isSelected = (nv.commit.hash == selectedCommitHash);
         bool isLca = (!highlightedLcaHash.empty() && nv.commit.hash == highlightedLcaHash);
+        bool hasSearch = !searchQuery.empty();
+        bool matchesSearch = nodeMatchesSearch(nv, searchQuery);
         Color nodeColor = laneColor(nv.lane);
+        if (hasSearch && !matchesSearch) {
+            nodeColor.a = 75;
+        }
 
-        Rectangle rowPill = { pos.x + radius + 10.0f, pos.y - 20.0f, 430.0f, 40.0f };
-        bool rowHovered = mouseInCanvas && CheckCollisionPointRec(mouse, { pos.x - radius - 6.0f, pos.y - 20.0f, 460.0f, 40.0f });
+        Rectangle rowPill = { pos.x + radius + 10.0f, pos.y - 20.0f, 445.0f, 40.0f };
+        bool rowHovered = mouseInCanvas && CheckCollisionPointRec(mouse, { pos.x - radius - 6.0f, pos.y - 20.0f, 475.0f, 40.0f });
 
-        if (isSelected || rowHovered) {
-            DrawRectangleRounded(rowPill, 0.35f, 8, isSelected ? Theme::BgCardAlt : Color{ 27, 35, 48, 130 });
+        if (isSelected || rowHovered || (hasSearch && matchesSearch)) {
+            DrawRectangleRounded(rowPill, 0.35f, 8, isSelected ? Theme::BgCardAlt : Theme::HoverTint);
             if (isSelected) {
                 DrawRectangleRoundedLinesEx(rowPill, 0.35f, 8, 1.0f, Theme::BorderFocus);
+            } else if (hasSearch && matchesSearch) {
+                DrawRectangleRoundedLinesEx(rowPill, 0.35f, 8, 1.2f, Theme::AccentAmber);
             }
         }
 
@@ -241,12 +295,19 @@ bool DagView::draw(
         for (const auto& b : nv.branches) {
             cursorX += drawBadge(cursorX, pos.y - 11.0f, b, Theme::AccentBlue) + 8.0f;
         }
+        for (const auto& t : nv.tags) {
+            cursorX += drawBadge(cursorX, pos.y - 11.0f, "tag:" + t, Theme::AccentAmber) + 8.0f;
+        }
         if (isLca) {
             cursorX += drawBadge(cursorX, pos.y - 11.0f, "LCA", Theme::AccentAmber) + 8.0f;
         }
 
-        std::string msg = truncateText(nv.commit.message, 38);
-        drawUiText(msg, cursorX, pos.y - 8.5f, 15.5f, isSelected ? Theme::TextPrimary : Theme::TextMuted);
+        Color msgCol = isSelected ? Theme::TextPrimary : Theme::TextMuted;
+        if (hasSearch && !matchesSearch) {
+            msgCol.a = 95;
+        }
+        std::string msg = truncateText(nv.commit.message, 34);
+        drawUiText(msg, cursorX, pos.y - 8.5f, 15.5f, msgCol);
     }
 
     EndScissorMode();

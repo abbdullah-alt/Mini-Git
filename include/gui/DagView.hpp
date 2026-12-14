@@ -14,6 +14,7 @@ struct DagNodeVisual {
     Vector2 worldPos; // Layout position in canvas space
     int lane = 0;
     std::vector<std::string> branches;
+    std::vector<std::string> tags;
     bool isHead = false;
 };
 
@@ -43,7 +44,9 @@ public:
     bool draw(
         Rectangle bounds,
         std::string& selectedCommitHash,
-        const std::string& highlightedLcaHash
+        const std::string& highlightedLcaHash,
+        std::string& searchQuery,
+        bool& searchFocused
     );
 
     void resetView() {
