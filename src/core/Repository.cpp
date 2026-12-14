@@ -1,8 +1,13 @@
 #include "core/Repository.hpp"
 #include "core/FsUtils.hpp"
 #include "core/Hash.hpp"
+#include "ds/Stack.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <ctime>
+#include <iomanip>
+#include <sstream>
 #include <stdexcept>
 
 namespace minigit {
@@ -39,6 +44,7 @@ void Repository::init() {
     }
     FsUtils::createDirectories(root_ / ".mygit" / "objects");
     FsUtils::createDirectories(root_ / ".mygit" / "refs" / "heads");
+    FsUtils::createDirectories(root_ / ".mygit" / "refs" / "tags");
     dag_.setHeadBranch("main");
 
     Index idx(root_);
@@ -520,6 +526,201 @@ std::vector<FileDiff> Repository::diffCommits(
         diffs.push_back(Diff::compute(path, textA, textB));
     }
     return diffs;
+}
+
+namespace {
+
+std::string currentTimestampUtc() {
+    auto now = std::chrono::system_clock::now();
+    std::time_t tt = std::chrono::system_clock::to_time_t(now);
+    std::tm tmBuf{};
+#ifdef _WIN32
+    localtime_s(&tmBuf, &tt);
+#else
+    localtime_r(&tt, &tmBuf);
+#endif
+    std::ostringstream oss;
+    oss << std::put_time(&tmBuf, "%Y-%m-%d %H:%M:%S");
+    return oss.str();
+}
+
+Stack<StashEntry> loadStashStack(const std::filesystem::path& repoRoot) {
+    Stack<StashEntry> stack;
+    const std::filesystem::path stashFile = repoRoot / ".mygit" / "stash";
+    if (!FsUtils::isFile(stashFile)) {
+        return stack;
+    }
+    std::istringstream iss(FsUtils::readFile(stashFile));
+    std::string line;
+    while (std::getline(iss, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        std::size_t p1 = line.find('|');
+        std::size_t p2 = (p1 == std::string::npos) ? std::string::npos : line.find('|', p1 + 1);
+        std::size_t p3 = (p2 == std::string::npos) ? std::string::npos : line.find('|', p2 + 1);
+        if (p1 == std::string::npos || p2 == std::string::npos || p3 == std::string::npos) {
+            continue;
+        }
+        StashEntry e;
+        e.treeHash = line.substr(0, p1);
+        e.branch = line.substr(p1 + 1, p2 - p1 - 1);
+        e.timestamp = line.substr(p2 + 1, p3 - p2 - 1);
+        e.message = line.substr(p3 + 1);
+        stack.push(std::move(e));
+    }
+    return stack;
+}
+
+void saveStashStack(const std::filesystem::path& repoRoot, const Stack<StashEntry>& stack) {
+    const std::filesystem::path stashFile = repoRoot / ".mygit" / "stash";
+    std::ostringstream oss;
+    for (const auto& e : stack.toVectorBottomUp()) {
+        std::string safeMsg = e.message;
+        std::replace(safeMsg.begin(), safeMsg.end(), '\n', ' ');
+        std::replace(safeMsg.begin(), safeMsg.end(), '\r', ' ');
+        oss << e.treeHash << '|' << e.branch << '|' << e.timestamp << '|' << safeMsg << '\n';
+    }
+    FsUtils::writeFile(stashFile, oss.str());
+}
+
+} // namespace
+
+StashEntry Repository::stashPush(const std::string& message) {
+    requireInitialized();
+
+    StatusReport st = status();
+    if (st.isClean()) {
+        throw std::runtime_error("No local changes to stash.");
+    }
+
+    auto workFiles = FsUtils::listWorkingFiles(root_);
+    std::vector<std::pair<std::string, std::string>> entries;
+    entries.reserve(workFiles.size());
+    for (const std::string& rel : workFiles) {
+        std::string content = FsUtils::readFile(root_ / rel);
+        std::string blobHash = store_.writeObject("blob", content);
+        entries.emplace_back(rel, blobHash);
+    }
+
+    auto treeRoot = MerkleTree::buildFromEntries(entries);
+    const std::string stashedTreeHash = MerkleTree::persist(*treeRoot, store_);
+
+    StashEntry entry;
+    entry.treeHash = stashedTreeHash;
+    entry.branch = st.branch;
+    entry.timestamp = currentTimestampUtc();
+    entry.message = message.empty() ? ("WIP on " + st.branch) : message;
+
+    Stack<StashEntry> stack = loadStashStack(root_);
+    stack.push(entry);
+    saveStashStack(root_, stack);
+
+    // Restore working tree & index to HEAD (clean state)
+    auto headFiles = loadCommitFiles(st.headHash);
+    for (const std::string& rel : workFiles) {
+        if (!headFiles.contains(rel)) {
+            FsUtils::removeFile(root_ / rel);
+        }
+    }
+    Index idx(root_);
+    idx.clear();
+    for (const auto& kv : headFiles.entries()) {
+        std::string content = store_.readObject(kv.second).content;
+        FsUtils::writeFile(root_ / kv.first, content);
+        idx.stage(kv.first, kv.second);
+    }
+    idx.save();
+
+    return entry;
+}
+
+StashEntry Repository::stashPop() {
+    requireInitialized();
+
+    Stack<StashEntry> stack = loadStashStack(root_);
+    if (stack.empty()) {
+        throw std::runtime_error("Stash stack is empty.");
+    }
+
+    StashEntry topEntry = stack.pop();
+    saveStashStack(root_, stack);
+
+    auto stashedTree = MerkleTree::load(topEntry.treeHash, store_);
+    auto stashedFiles = MerkleTree::flatten(*stashedTree);
+
+    // Restore stashed snapshot files into the working directory
+    auto currentWorkFiles = FsUtils::listWorkingFiles(root_);
+    for (const std::string& rel : currentWorkFiles) {
+        if (!stashedFiles.contains(rel)) {
+            FsUtils::removeFile(root_ / rel);
+        }
+    }
+    for (const auto& kv : stashedFiles.entries()) {
+        std::string content = store_.readObject(kv.second).content;
+        FsUtils::writeFile(root_ / kv.first, content);
+    }
+
+    return topEntry;
+}
+
+std::vector<StashEntry> Repository::listStashes() const {
+    if (!isInitialized()) {
+        return {};
+    }
+    return loadStashStack(root_).toVectorTopDown();
+}
+
+void Repository::createTag(const std::string& tagName, const std::string& targetRef) {
+    requireInitialized();
+    if (tagName.empty() || tagName.find('/') != std::string::npos || tagName.find('\\') != std::string::npos ||
+        tagName.find(' ') != std::string::npos || tagName == "." || tagName == "..") {
+        throw std::runtime_error("Invalid tag name: '" + tagName + "'");
+    }
+
+    std::string resolvedHash;
+    if (targetRef.empty()) {
+        resolvedHash = dag_.headCommitHash();
+    } else {
+        resolvedHash = dag_.resolveRef(targetRef);
+    }
+    if (resolvedHash.empty()) {
+        throw std::runtime_error("Cannot create tag: target commit not found.");
+    }
+
+    const std::filesystem::path tagsDir = root_ / ".mygit" / "refs" / "tags";
+    FsUtils::createDirectories(tagsDir);
+    const std::filesystem::path tagFile = tagsDir / tagName;
+    if (FsUtils::isFile(tagFile)) {
+        throw std::runtime_error("Tag '" + tagName + "' already exists.");
+    }
+    FsUtils::writeFile(tagFile, resolvedHash + "\n");
+}
+
+std::vector<TagInfo> Repository::listTags() const {
+    std::vector<TagInfo> tags;
+    if (!isInitialized()) {
+        return tags;
+    }
+    const std::filesystem::path tagsDir = root_ / ".mygit" / "refs" / "tags";
+    if (!FsUtils::isDirectory(tagsDir)) {
+        return tags;
+    }
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(tagsDir, ec)) {
+        if (entry.is_regular_file(ec)) {
+            std::string content = FsUtils::readFile(entry.path());
+            while (!content.empty() && (content.back() == '\n' || content.back() == '\r' || content.back() == ' ')) {
+                content.pop_back();
+            }
+            if (!content.empty()) {
+                tags.push_back({ entry.path().filename().string(), content });
+            }
+        }
+    }
+    std::sort(tags.begin(), tags.end(), [](const TagInfo& a, const TagInfo& b) {
+        return a.name < b.name;
+    });
+    return tags;
 }
 
 } // namespace minigit

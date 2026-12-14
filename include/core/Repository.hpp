@@ -58,6 +58,18 @@ struct MergeResult {
     std::vector<std::string> conflicts; // File paths with conflict markers
 };
 
+struct StashEntry {
+    std::string treeHash;
+    std::string branch;
+    std::string timestamp;
+    std::string message;
+};
+
+struct TagInfo {
+    std::string name;
+    std::string commitHash;
+};
+
 /**
  * High-level MiniGit Repository controller.
  * Coordinates HashTable Index, ObjectStore, MerkleTree, and CommitDAG
@@ -128,6 +140,14 @@ public:
         const std::string& refB,
         const std::string& fileFilter = ""
     ) const;
+
+    // --- Phase 7: Stash (Custom Stack) & Lightweight Tags ---
+    StashEntry stashPush(const std::string& message = "");
+    StashEntry stashPop();
+    std::vector<StashEntry> listStashes() const;
+
+    void createTag(const std::string& tagName, const std::string& targetRef = "");
+    std::vector<TagInfo> listTags() const;
 };
 
 } // namespace minigit
